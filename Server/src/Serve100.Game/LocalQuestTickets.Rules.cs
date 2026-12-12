@@ -179,13 +179,22 @@ public static class LocalQuestTicketRules
                 foreach(ushort id in child.Children)children.Enqueue(id);
         }
         bool ignoresExternalPrerequisites=ticket.Kind is LocalQuestTicketKind.AnyQuest or LocalQuestTicketKind.Quest or LocalQuestTicketKind.LevelUp
-            or LocalQuestTicketKind.FirstAwakening or LocalQuestTicketKind.SecondAwakening or LocalQuestTicketKind.ThirdAwakening;
+            or LocalQuestTicketKind.FirstAwakening or LocalQuestTicketKind.SecondAwakening or LocalQuestTicketKind.ThirdAwakening
+            // The verified perfect 110CN all-quest ticket is proven by its pinned
+            // resource hash; it clears the whole ordinary mainline in one use, so a
+            // later chapter must not stay blocked behind an unrelated earlier quest.
+            or LocalQuestTicketKind.All;
         var current=character;var completed=new List<ushort>();long gold=0;
         var titles=new Dictionary<uint,uint>();
 
         bool Prerequisite(LocalCharacter c,ushort id)
         {
             if(c.Gameplay.Quests.Cleared.GetValueOrDefault(id)!=0)return true;
+            // An all-quest ticket clears its whole scope in one use, so a
+            // prerequisite that this same ticket will also clear is satisfied by
+            // that sweep. Rejecting it only because it is still pending would make
+            // every chained chapter unreachable and leave almost nothing cleared.
+            if(ticket.Kind==LocalQuestTicketKind.All&&selectedIds.Contains(id))return true;
             if(!ignoresExternalPrerequisites||selectedIds.Contains(id)||!catalog.TryGetValue(id,out var previous)
                 ||previous.UnsupportedReason is not null||!previous.ProhibitedFlags.IsEmpty
                 ||previous.AdvancementChain!=0||previous.AwakeningAward is not null)return false;
