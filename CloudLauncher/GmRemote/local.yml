@@ -1,0 +1,17 @@
+services:
+  gm:
+    image: dnf110-gm:bridge
+    network_mode: host
+    entrypoint: ["dotnet", "/app/gw/Serve100.Host.dll"]
+    command: ["--gm-web", "--root", "/local", "--port", "17871"]
+    environment:
+      DNF_GM_TUNNEL_PORT: "17872"
+      DNF_GM_KEY_FILE: /run/secrets/gm-key
+      DOTNET_PROCESSOR_COUNT: "4"
+    volumes:
+      - ./client.json:/local/config/server.json:ro
+      - ${GM_PVF_DIR:?Set GM_PVF_DIR}:/pvf:ro
+      - ${GM_KEY_FILE:?Set GM_KEY_FILE}:/run/secrets/gm-key:ro
+      - gm-state:/local/runtime
+volumes:
+  gm-state:

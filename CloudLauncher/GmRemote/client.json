@@ -1,0 +1,7 @@
+{
+  "Resources": {
+    "Version": "110",
+    "Pvf": "/pvf/Script.pvf",
+    "ClientProfile": "/pvf/Client110CN-Profile.json"
+  }
+}

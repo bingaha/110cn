@@ -1,0 +1,28 @@
+# Merge with the existing NAS compose.yml. Both processes must run with the same UID.
+services:
+  game:
+    environment:
+      TMPDIR: /run/gm-ipc
+      DOTNET_EnableDiagnostics: "0"
+    volumes:
+      - gm-ipc:/run/gm-ipc
+  gateway:
+    image: dnf110-gm:bridge
+    pid: "service:game"
+    depends_on:
+      game:
+        condition: service_started
+        restart: true
+    environment:
+      TMPDIR: /run/gm-ipc
+      DOTNET_EnableDiagnostics: "0"
+      DNF_GM_KEY_FILE: /run/secrets/gm-key
+      DNF_GM_ROOT: /app/srv
+    volumes:
+      - gm-ipc:/run/gm-ipc
+      - ./s9a1-gateway/secrets/gm-key:/run/secrets/gm-key:ro
+      - ./s9a1-gateway/config/server.json:/app/srv/config/server.json:ro
+      - ./s9a1-game110/config/local.json:/app/srv/config/local.json:ro
+      - ./s9a1-game110/runtime:/app/srv/runtime:ro
+volumes:
+  gm-ipc:

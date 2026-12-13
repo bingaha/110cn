@@ -1,3 +1,5 @@
+extern alias gmhost;
+using GmBridge = gmhost::Serve100.Host.GmGatewayBridge;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
@@ -82,6 +84,9 @@ internal static class GatewayApplication
         return (uuid.ToString("D"),id);
     }
 
+    internal static WebApplication CreateGmSelfTest(GmBridge bridge) =>
+        Build([], "", ["http://127.0.0.1:0"], null, selfTest: true, testBridge: bridge);
+
     internal static WebApplication CreateSelfTest(string database) =>
         Build([], database, ["http://127.0.0.1:0"], null, selfTest: true);
 
@@ -94,14 +99,21 @@ internal static class GatewayApplication
 
     private static WebApplication Build(string[] args, string database, string[] addresses, X509Certificate2? certificate, bool selfTest,
         string? testTunnelKey=null,IReadOnlyDictionary<int,int>? testBackendPorts=null,string? expectedServerUuid=null,Guid? expectedDatabaseId=null,
-        Client110DirectGateway? testClient110=null)
+        Client110DirectGateway? testClient110=null, GmBridge? testBridge=null)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args });
+        var gm = selfTest ? testBridge : GmBridge.FromEnvironment();
         int updateHttpPort = selfTest ? 0 : ClientUpdateEndpoints.ReadHttpPort();
         builder.WebHost.ConfigureKestrel(options =>
         {
             // Explicit listeners keep environment/appsettings Kestrel endpoints from adding an HTTP listener.
             options.Configure(new ConfigurationBuilder().Build(), reloadOnChange: false);
+            if (gm is not null)
+            {
+                if (addresses.Any(a => new Uri(a).Port == GmBridge.Port) || updateHttpPort == GmBridge.Port)
+                    throw new InvalidOperationException("GM port conflicts with a player listener.");
+                options.Listen(IPAddress.Loopback, GmBridge.Port);
+            }
             options.Limits.MaxRequestBodySize = MaximumBodyBytes;
             options.Limits.MaxRequestHeadersTotalSize = 16 * 1024;
             options.Limits.MaxConcurrentConnections = 512;
@@ -175,6 +187,8 @@ internal static class GatewayApplication
             options.AddPolicy("info", context => Window(context, 120));
         });
         WebApplication app = builder.Build();
+        if (gm is not null)
+            app.MapWhen(ctx => ctx.Connection.LocalPort == GmBridge.Port, branch => branch.Run(gm.HandleAsync));
         app.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
