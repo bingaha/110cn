@@ -32,8 +32,12 @@ public static partial class Client110BakalRaidTests
         string profile = Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH")
             ?? @"C:\Games\110CN\analysis-20261123\startup-recovery\resource-material-scan-20261123-192026\Client110Profile.json";
         if (File.Exists(pvf) && File.Exists(profile))
+        {
+            yield return ("110CN Bakal native PVF flip pools, smart weapons and delivery",
+                () => NativeFlipRewards(pvf, profile));
             yield return ("110CN Bakal native monster buffs vary by spawn and match the hard raid board and clear grant",
                 () => NativeMonsterBuffs(pvf, profile));
+        }
         yield return ("110CN Bakal final auction timeout sends the result and closes the window",
             BakalFinalAuctionTimeoutSendsResultAndClose);
         yield return ("110CN Bakal Raid enforces strict gates when enabled and passes through non-Bakal channels untouched",
@@ -309,6 +313,33 @@ public static partial class Client110BakalRaidTests
     // -------------------------------------------------------------------------
     // Case 3: Solo Bakal Raid end-to-end full lifecycle
     // -------------------------------------------------------------------------
+    private static async Task NativeFlipRewards(string pvfPath, string profilePath)
+    {
+        using var pvf = new PvfResourceProvider(pvfPath, profilePath, budgetPolicy: ResourceBudgetPolicy.Client110);
+        var templates = new LocalPvfItemTemplates(pvf);
+        var flips = Client110BakalFlipCatalog.Load(pvf, templates);
+        foreach (bool hard in new[] { false, true })
+        {
+            var first = flips.Draw(hard, false, 0, 1, _ => 0);
+            Check.Equal(4, first.Count(i => i.Id == 101001027 && i.Rule is not null));
+            Check.True(first.Any(i => i.Id == 10336284 && i.Count == 62));
+            var last = flips.Draw(hard, false, 0, 1, n => n - 1);
+            Check.Equal(hard ? 4 : 8, last.Count(i => i.Rule is not null));
+            Check.True(last.All(i => i.Id is not (10337809 or 10337810 or 490000001)));
+            var team = flips.Draw(hard, true, 0, 1, _ => 0);
+            Check.True(team.Any(i => i.Id == 10336284 && i.Count == 135));
+            var gold = flips.Draw(hard, true, 0, 1, n => n - 1);
+            Check.True(gold.Any(i => i.Gold == 1 && i.Id == 100290751));
+        }
+        var preferred = flips.Draw(false, false, 0, 1, n => n == 30000 ? 11100u : 0u);
+        Check.Equal(4, preferred.Count(i => i.Id == 401040101));
+        var boundary = flips.Draw(false, false, 0, 1, n => n == 973400 ? 47400u : 0u);
+        Check.Equal(4, boundary.Count(i => i.Id == 100051172));
+        Check.Throws<InvalidDataException>(() => flips.Draw(false, false, 0, 1, n => n));
+        await BakalSoloEndToEndFullLoop(flips: flips);
+        await BakalFlipAndAuctionRewardsPersistViaSystemMailAndPush188N97(native: templates, flips: flips);
+    }
+
     private static async Task NativeMonsterBuffs(string pvfPath, string profilePath)
     {
         using var pvf = new PvfResourceProvider(pvfPath, profilePath, budgetPolicy: ResourceBudgetPolicy.Client110);
@@ -331,9 +362,10 @@ public static partial class Client110BakalRaidTests
         await BakalMonsterBuffSlotsAndClearRewardMatch(buffs);
     }
 
-    private static async Task BakalSoloEndToEndFullLoop(Client110BakalMonsterBuffCatalog? buffCatalog = null)
+    private static async Task BakalSoloEndToEndFullLoop(Client110BakalMonsterBuffCatalog? buffCatalog = null, Client110BakalFlipCatalog? flips = null)
     {
         var options = new Client110BakalRaidOptions(
+            FlipCatalog: flips,
             StrictGates: false,
             MonsterBuffCatalog: buffCatalog,
             UseAuthenticInitialConsumables: false,
@@ -724,14 +756,16 @@ public static partial class Client110BakalRaidTests
     // -------------------------------------------------------------------------
     // Case 5: Bakal flip + auction reward persistence via LocalSystemMailCommand + 188B N97/N99 + C95 claim
     // -------------------------------------------------------------------------
-    private static async Task BakalFlipAndAuctionRewardsPersistViaSystemMailAndPush188N97(bool disbandDuringPresentation = false)
+    private static async Task BakalFlipAndAuctionRewardsPersistViaSystemMailAndPush188N97(bool disbandDuringPresentation = false,
+        LocalPvfItemTemplates? native = null, Client110BakalFlipCatalog? flips = null)
     {
         var store = new InMemoryBakalMailStore();
-        var templates = new BakalRewardTemplates();
+        var synthetic = new BakalRewardTemplates();
+        ILocalItemTemplates templates = native is null ? synthetic : native;
         var preparedIds = new List<uint>();
 
         foreach (uint id in Client110BakalRaidModule.DefaultRewardPool)
-            templates.Add(new LocalItemTemplate(id, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 1000, 0, 1, 0xFFFF, SampleHash));
+            synthetic.Add(new LocalItemTemplate(id, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 1000, 0, 1, 0xFFFF, SampleHash));
 
         ICommandExecutor chain = new LocalEntryExecutor(store, new LocalEntryTests.SyntheticTemplates());
         chain = new LocalAssetsExecutor(store, chain, templates);
@@ -809,6 +843,7 @@ public static partial class Client110BakalRaidTests
             StrictGates: false,
             ItemTemplates: templates,
             PrepareItems: ids => preparedIds.AddRange(ids),
+            FlipCatalog: flips,
             MinimalDungeonClearCount: 0,
             EnableAuctionTimer: !disbandDuringPresentation,
             EventDrivenEndingEnabled: disbandDuringPresentation,
@@ -866,6 +901,11 @@ public static partial class Client110BakalRaidTests
         Check.True(preparedIds.Contains(10336284u), "PrepareItems must be invoked for flip reward items");
         Check.Equal(0, store.Account.Selected!.Gameplay.Mailbox.Mails.Length);
         var bagAfterFlip = LocalItemRules.All(store.CurrentAssets);
+        if (native is not null)
+        {
+            Check.True(bagAfterFlip.Count(r => r.Template.Kind is LocalItemKind.Weapon or LocalItemKind.Equipment) >= 4);
+            Check.True(preparedIds.All(id => id is not (10337809 or 10337810 or 490000001)));
+        }
         Check.Equal(197u, bagAfterFlip.Single(r => r.Template.TemplateId == 10336284u).Count);
         Check.Equal(66u, bagAfterFlip.Single(r => r.Template.TemplateId == 10337789u).Count);
         Check.Equal(31u, bagAfterFlip.Single(r => r.Template.TemplateId == 10336285u).Count);

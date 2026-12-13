@@ -169,6 +169,7 @@ public static partial class Program
                 EndingMovieSeconds:options.Client110BakalEndingMovieSeconds,
                 EndingCardsSeconds:options.Client110BakalEndingCardsSeconds,
                 AuctionBreakSeconds:1,
+                FlipCatalog:nativeResources is not null && pvf is not null ? Client110BakalFlipCatalog.Load(nativeResources, pvf) : null,
                 AuctionCatalog:nativeResources is not null && pvf is not null ? Client110BakalAuctionCatalog.Load(nativeResources, pvf) : null,
                 MonsterBuffCatalog:nativeResources is not null ? Client110BakalMonsterBuffCatalog.Load(nativeResources) : null);
         });

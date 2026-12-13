@@ -18,7 +18,10 @@ public sealed record Client110LegionRewardGrant(
     string MailTitle,
     string MailBody,
     ImmutableArray<(uint ItemId, uint Count)> Items,
-    uint Gold = 0);
+    uint Gold = 0)
+{
+    public ImmutableArray<LocalClient110OptionLevelRule?> FlipRules { get; init; }
+}
 
 /// <summary>
 /// 110CN 军团本（失落之地：伊斯大陆 81 + 大魔法师的次元回廊 84）与机械崛起：开战（82）端到端服务端状态机与路由模块。
