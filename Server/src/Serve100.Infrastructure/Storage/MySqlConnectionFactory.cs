@@ -44,9 +44,8 @@ internal sealed class MySqlConnectionFactory
             !supplied.ContainsKey("Port") ||
             options.Port is < 1 or > 65535 ||
             options.ConnectionProtocol != MySqlConnectionProtocol.Sockets ||
-            !(options.Server.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
-                options.Server is "127.0.0.1" or "::1"))
-            throw new ArgumentException("Select the configured loopback MySQL endpoint, port, schema and user explicitly.",
+            !IsAllowedServer(options.Server))
+            throw new ArgumentException("Select the configured MySQL endpoint IP, port, schema and user explicitly.",
                 nameof(connectionString));
         if (options.ServerRedirectionMode != MySqlServerRedirectionMode.Disabled ||
             !Enum.IsDefined(options.SslMode) || options.SslMode == MySqlSslMode.None ||
@@ -83,6 +82,14 @@ internal sealed class MySqlConnectionFactory
     public string Database { get; }
     public Guid ServerUuid { get; }
     internal uint Port { get; }
+
+    // Loopback plus any literal IPv4/IPv6 endpoint (docker bridge, LAN, remote).
+    // Other DNS names stay rejected: a name can re-resolve to a different
+    // instance than the one reviewed, while the runtime identity check below
+    // (server UUID, schema, port) still guards the literal endpoint.
+    private static bool IsAllowedServer(string server) =>
+        server.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+        System.Net.IPAddress.TryParse(server, out _);
     internal bool PooledConnectionReset => new MySqlConnectionStringBuilder(_pooledConnectionString).ConnectionReset;
     internal bool DedicatedConnectionReset => new MySqlConnectionStringBuilder(_dedicatedConnectionString).ConnectionReset;
 

@@ -7,7 +7,7 @@ internal static class MySqlConnectionTests
 {
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
-        yield return ("MySQL connection requires an explicit loopback instance and hides supplied secrets", Configuration);
+        yield return ("MySQL connection requires an explicit endpoint IP and hides supplied secrets", Configuration);
         yield return ("MySQL storage rejects server versions without the supported schema contract", Version);
         yield return ("MySQL test profiles reject production identities and malformed inputs without disclosing secrets", Profiles);
     }
@@ -64,6 +64,11 @@ internal static class MySqlConnectionTests
         var factory = new MySqlConnectionFactory(Connection, "s9a1_test_fixture", Instance);
         Check.Equal("s9a1_test_fixture", factory.Database);
         Check.Equal(Instance, factory.ServerUuid);
+        foreach (string server in new[] { "localhost", "127.0.0.1", "::1", "172.18.0.2", "192.168.5.67", "10.0.0.9" })
+        {
+            var accepted = new MySqlConnectionFactory(Connection.Replace("127.0.0.1", server), "s9a1_test_fixture", Instance);
+            Check.Equal("s9a1_test_fixture", accepted.Database);
+        }
         foreach (var invalid in new[]
         {
             (Connection, "other_schema", Instance),
