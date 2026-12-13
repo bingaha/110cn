@@ -12,6 +12,7 @@
 | 了解架构与功能范围 | [Architecture](Architecture.md)、[Features](Features.md) | [框架](Modules/Framework.md) |
 | 修复账号/创建/选择/退出 | [账号角色](Modules/Entry.md) | [协议依据](Protocol.md)、[存储](Modules/Storage.md) |
 | 修复房间/艾尔文/格兰入口进出与移动 | [城镇](Modules/Town.md) | [资源](Modules/Resources.md)、[存储](Modules/Storage.md) |
+| 城镇组队、邀请/申请、队长、断线重连与P2P直连 | [组队](Modules/Party.md) | [组队协议](Protocols/Party.md)、[账号角色](Modules/Entry.md)、[并发与延迟](ConcurrencyAndLatency.md) |
 | 格兰选图/普通房间与死亡复活 | [副本](Modules/Dungeon.md) | [副本协议](Protocols/Dungeon.md)、[资源](Modules/Resources.md) |
 | 洞察之眼资源、队伍与专属协议 | [副本范围](Modules/Dungeon.md#洞察之眼资源与接入边界) | [Oculus协议](Protocols/Oculus.md)、[副本事件约束](DungeonEventRules.md) |
 | 黑鸦之境与流放者山脉 | [黑鸦](Modules/BlackPurgatory.md)、[流放](Modules/Exile.md) | [专属协议](Protocols/BlackExile.md)、[副本事件约束](DungeonEventRules.md) |

@@ -16,6 +16,45 @@
 
 队伍索引从1单调分配，不复用连接生命周期内旧索引；还另有GUID代际和版本。成员占用稳定0～3槽，队长由独立槽字段投影。队长退出或断线后，最低占用槽的存留成员继任；最后一名成员离开即删除队伍。只有当前队长可修改设置或踢人，不能踢自己，也不能把容量缩到现有成员数或最高占用槽以下。
 
+## 实现结构与调用链
+
+普通组队由三层组成，状态只写一层：Host的[LocalPartyModule](../../Server/src/Serve100.Host/LocalPartyModule.cs)负责解码、鉴权、ACK与投影；[LocalPartyWorld](../../Server/src/Serve100.Game/LocalPartyWorld.cs)是唯一状态owner，持有一个`GameSession`有界串行队列；玩家账号、角色与资产始终留在各自会话，名册不复制玩家状态。Host只向owner提交`SessionCommand`，不从一个玩家的executor等待另一个玩家；需要跨玩家时先按会话Id固定顺序取准入闸（可接受邀请见`AcceptPartyAsync`）。
+
+| 层 | 文件 | 职责 |
+| --- | --- | --- |
+| 请求入口 | [LocalPartyModule](../../Server/src/Serve100.Host/LocalPartyModule.cs) | `Handles`认领C2/C10/C11/C12/C13/C14/C121/C166/C1646/C1396；解析后先向本玩家会话提交`LocalPartyAuthorityCommand`校验持久lease与城镇就绪，再取`LocalPartyIdentity` |
+| 状态机 | [LocalPartyWorld](../../Server/src/Serve100.Game/LocalPartyWorld.cs)、[模型](../../Server/src/Serve100.Game/LocalPartyWorld.Models.cs) | 纯函数`Transition`执行Set/Invite/Answer/Leave/Kick/TransferLeader/Rejoin/Prune/Close，产出不可变名册增量与事件 |
+| 搜索 | [LocalPartyWorld.Search](../../Server/src/Serve100.Game/LocalPartyWorld.Search.cs)、[LocalPartySearch](../../Server/src/Serve100.Host/LocalPartySearch.cs) | 直接读owner快照的只读查询 |
+| 名册投影 | [LocalPartyProjection](../../Server/src/Serve100.Host/LocalPartyProjection.cs) | N2→N11→N9→N11→N26→N153的有序投影、副本内减员增量、城镇actor可见性 |
+| 端点 | [LocalPartyP2pProjection](../../Server/src/Serve100.Host/LocalPartyP2pProjection.cs)、[LocalPartyPeerState](../../Server/src/Serve100.Game/LocalPartyPeerState.cs) | C2登记、`PeerLists`端点门槛、TCP兜底端点 |
+| 选路 | [LocalPartyPeerRoutes](../../Server/src/Serve100.Host/LocalPartyPeerRoutes.cs)、[LocalPartyPeerPath](../../Server/src/Serve100.Host/LocalPartyPeerPath.cs)、[LocalPartyNetworkOperator](../../Server/src/Serve100.Host/LocalPartyNetworkOperator.cs) | 按成员对冻结Direct/Lan/Relay，运营商表判定 |
+| 中转 | [LocalPartyUdpRelay](../../Server/src/Serve100.Host/LocalPartyUdpRelay.cs)、[LocalPartyTcpRelayServer](../../Server/src/Serve100.Host/LocalPartyTcpRelayServer.cs)、[LocalPartyUdpIdentifyServer](../../Server/src/Serve100.Host/LocalPartyUdpIdentifyServer.cs) | 每对两个UDP leg、:11003 TCP中继、11001/11002发现 |
+| 连通仲裁 | [Client110PartyConnectArbitration](../../Server/src/Serve100.Host/Client110PartyConnectArbitrationModule.cs) | C2115双向直连证据→N2380，1.5秒结算窗口→N2381 relayMask |
+| 共享副本 | [协调器](../../Server/src/Serve100.Game/LocalPartyDungeonCoordinator.cs)、[Host](../../Server/src/Serve100.Host/LocalPartyDungeonHost.cs)、[状态](../../Server/src/Serve100.Game/LocalPartyDungeonState.cs) | 冻结名册、固定锁序预留、单事务扣费、加载屏障 |
+
+身份`LocalPartyIdentity`绑定`Session/Account/Owner/Epoch/Character/SelectionGeneration/Channel`，`IsCurrent()`逐字段复核，因此换角、顶号、换频道后旧请求不能生效。队伍本体另有`Id(ushort)+Generation(Guid)+Version(long)`三代标识，用于拒绝陈旧投影与过期邀请。`CaptureScope`按频道分派：54为魔界大战、66为魔界挑战，其余走普通捕获。
+
+同一owner按作用域区分玩法，`LocalPartyPreferences.MatchesScope`与`LocalPartyIdentity`共同决定建队资格：
+
+| 场景 | 识别条件 | 容量与特殊规则 |
+| --- | --- | --- |
+| 普通城镇 | `RaidChannel=0, SemiRaidType=0` | 1～4人；邀请双方均无队或一方为队长 |
+| 未央69 | `Channel=69, SemiRaidType=0` | 另经`LocalWeiyangPartyEntry`，费用由`_weiyangFunding`按队伍代际记账 |
+| 黑鸦72／流放73 | `SemiRaidType=7／8` | 需对应大厅资格，`RaidOptions`要求难度5且单槽 |
+| 魔界大战54 | `CaptureEvildom`，`SemiRaidType=5` | 按`semiRaidMode`取4人或1人 |
+| 魔界挑战66 | `CaptureEvildomChallenge`，`EvildomChallenge=true` | 容量必须为4 |
+| 未知之森87 | `SemiRaidType=16 且 Client110UnknownForest` | 容量放宽到6，N9投影槽0～5，第七人拒绝；建队/接受后送183/2等候区 |
+| 军团与高级副本 | `LocalSpecialChannelRules.IsClient110PartyChannel` | 离队或被踢时送回大厅Area=1并清残影 |
+| 攻坚频道 | `LocalRaidLobbyRules.TryGetType` | 普通踢人与移交队长被拒绝，提示改用攻坚队界面 |
+
+请求处理有两道必须保留的门：一是所有解析在鉴权之前完成，避免半解析操作共享owner；二是响应先完成拓扑提交再投影，且C11接受后若`PeerLists`无法给出全员端点，立即回滚新成员，绝不发送「成功但无法建链」的ACK11。普通非组队请求只有在身份失效或就绪资格变化时才触发`PruneAsync`，稳定读包与移动不排进组队队列。
+
+传输选路在`LocalPartyPeerPath.Choose`按固定顺序判定：直连关闭或`RelayOnly`直接中转；同公网IP且私网同属/24时走局域网候选；双方均为私网/共享地址映射（VPN、ZeroTier、Tailscale、校园网）直接连通；TCP中继未就绪、检测到split-port、历史记忆判定直连失败或组合RTT低于30ms时走中转；对称NAT3与阻塞NAT5不尝试打洞；最后仅在双方属于同一已识别运营商且公网映射匹配时公布真实对端，其余走服务器中转。路径按`(队伍代际, 双方会话, 双方端点版本)`冻结，同一名册版本内不抖动。
+
+UDP中转每对队友分配两条各自独立的leg端口，NAT映射不跨peer复用，并施加每秒1024包／512KB的限额；端口池按`NativePartyUdpRelayPortCount`计，每对占两个，因此容量是端口数的一半。端口耗尽、来源冲突或NAT5时保留网络key与TCP候选，降级到:11003。TCP中继每个接收者一条有界队列，写超时1.5秒，relayMask以实时登记为准，不把已断开的 socket 当可用。
+
+110CN断线重连由`DisconnectedPartyTicket`承担（3分钟期限）：连接关闭时记录账号、角色、队伍代际、原槽位、频道与原run；重登后发N1662提示，客户端C1646再按分支归队。队伍仍在共享副本中时走`TryRejoinOrdinaryDungeonAsync`原子切入当前房间并要求原RunId一致；队伍在城镇或等候区时走`RejoinAsync`原子插回原槽并刷新全队名册。过期、满员、端点未就绪、副本转场中分别回原生拒绝码。
+
 ## 邀请和响应
 
 支持双方无队建队、队长邀请无队者，以及无队者向已有队伍的当前队长申请。双方已有队、自邀、跨频道、非队长招人或审批、满员及陈旧身份均拒绝，不合并两个现有队伍。
@@ -78,7 +117,7 @@ ACK1给每个游戏连接分配不复用的非零网络key，N11使用对应真�
 
 配置位于`Server`：`NativeP2pAddress`为UDP监听IPv4，`NativeP2pAdvertisedAddress`为客户端可达IPv4，`NativeP2pPrimaryPort`／`NativeP2pSecondaryPort`为两个不同端口。默认监听并公布127.0.0.1，端口0由系统实际分配，适用于同机测试。异机或云服需配置可达地址、固定UDP端口及对应网络转发；TCP登录器隧道不会自动转发UDP。云端直连模式默认使用 UDP 11001、11002 做发现，UDP 11100–11483 做游戏数据中转，TCP 11003 接原生中继。UDP 每对队友占两个端口，相同公网 IP 上的玩家须有可区分的 C2 端口。端口池耗尽或来源冲突时保留队友的网络 key 和 TCP 候选。退队、断线和替换连接后，旧成员不能继续转发。
 
-`NativePartyDirectEnabled=false` 可让普通组队优先使用 UDP 中转。`NativePartyRelayEnabled` 控制两种中转监听，`NativePartyUdpRelayFirstPort` 和 `NativePartyUdpRelayPortCount` 设置 UDP 端口池，`NativePartyTcpRelayPort` 设置 TCP 端口。客户端各候选的原生字段和握手见[组队协议](../Protocols/Party.md)。
+`NativePartyDirectEnabled=false` 可让普通组队优先使用 UDP 中转。`NativePartyRelayEnabled` 控制两种中转监听，`NativePartyUdpRelayFirstPort` 和 `NativePartyUdpRelayPortCount` 设置 UDP 端口池，`NativePartyTcpRelayPort` 设置 TCP 端口。端口池容量按「每对队友占两个 leg」折算，可同时中转的成员对数为 `NativePartyUdpRelayPortCount/2`；云端直连模式默认值 384 对应 192 对，若部署只映射了较短端口段，实际并发受映射数量限制而非该默认值。客户端各候选的原生字段和握手见[组队协议](../Protocols/Party.md)。
 
 ## 当前范围和验证
 
