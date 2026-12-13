@@ -1,0 +1,24 @@
+# HF100.CloudGateway (DNF110CN cloud login/admission gateway) — linux-x64.
+# Build context is the 110cn/ directory (gateway links Server sources).
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY Server/Directory.Build.props Server/global.json Server/
+COPY Server/src/Serve100.Protocol/Serve100.Protocol.csproj Server/src/Serve100.Protocol/
+COPY Server/src/Serve100.Infrastructure/Serve100.Infrastructure.csproj Server/src/Serve100.Infrastructure/
+COPY Server/src/Serve100.Game/Serve100.Game.csproj Server/src/Serve100.Game/
+COPY Server/src/Serve100.Host/Serve100.Host.csproj Server/src/Serve100.Host/
+COPY CloudLauncher/Gateway/HF100.CloudGateway.csproj CloudLauncher/Gateway/
+COPY CloudLauncher/Updates/CloudDirectPorts.cs CloudLauncher/Updates/
+COPY CloudLauncher/Updates/UpdateManifest.cs CloudLauncher/Updates/
+COPY CloudLauncher/Updates/LauncherUpdateManifest.cs CloudLauncher/Updates/
+RUN dotnet restore CloudLauncher/Gateway/HF100.CloudGateway.csproj
+COPY Server/src/ Server/src/
+COPY CloudLauncher/ CloudLauncher/
+RUN dotnet publish CloudLauncher/Gateway/HF100.CloudGateway.csproj -c Release -o /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app/gw
+COPY --from=build /app/publish .
+COPY Server/config/server.json /app/gwroot/config/server.json
+EXPOSE 7443
+ENTRYPOINT ["dotnet", "HF100.CloudGateway.dll"]

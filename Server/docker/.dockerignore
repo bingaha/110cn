@@ -1,0 +1,10 @@
+artifacts/
+bin/
+obj/
+runtime/
+config/local.json
+TestResults/
+Data/Pvf/
+Data/Pvf-Client/
+*.user
+.vs/
