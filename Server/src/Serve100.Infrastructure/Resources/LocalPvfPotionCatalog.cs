@@ -282,7 +282,9 @@ public sealed partial class LocalPvfPotionCatalog(Func<uint,bool>? hasApc=null) 
             var duration=Regex.Match(script.Section("stat change duration"),@"^(\d+)\s+`myself`$");
             string rows=script.Section("stat change");
             const string row=@"`\+`\s+\d+\s+`[^`]+`";
-            if(script.Section("stackable type")!="`[waste]` 0"
+            // 110CN 超速胶囊使用原生类型 1，仍按普通属性药剂消耗一件。
+            bool speedCapsule=isClient110&&template.TemplateId==1298&&script.Section("stackable type")=="`[waste]` 1";
+            if((!speedCapsule&&script.Section("stackable type")!="`[waste]` 0")
                 ||script.Fields.Count(f=>f.Name=="stat change")!=1
                 ||!Regex.IsMatch(rows,@"^"+row+@"(?:\s+"+row+@")*$")
                 ||!duration.Success||!uint.TryParse(duration.Groups[1].Value,NumberStyles.None,CultureInfo.InvariantCulture,out uint milliseconds)

@@ -29,6 +29,15 @@ internal static class NativeStatPotionTests
     {
         // A new synthetic ID must use the same resource contract as mall items.
         var template=PotionTests.Template(920001);
+        var capsule=Text("`+` 300 `attack speed` `+` 300 `move speed`","5000 `myself`","[price]\n1\n")
+            .Replace("`[waste]` 0","`[waste]` 1",StringComparison.Ordinal);
+        var speed=LocalPvfPotionCatalog.Parse(PotionTests.Template(1298),capsule,true);
+        Check.True(!speed.PreserveStack);
+        Check.Equal(5000u,speed.NativeSelfStatChanges!.DurationMilliseconds);
+        Check.Equal(new LocalPotionNativeStatChange(LocalPotionNativeStat.AttackSpeed,300),speed.NativeSelfStatChanges.Changes[0]);
+        Check.Equal(new LocalPotionNativeStatChange(LocalPotionNativeStat.MoveSpeed,300),speed.NativeSelfStatChanges.Changes[1]);
+        Check.Throws<InvalidDataException>(()=>LocalPvfPotionCatalog.Parse(template,capsule,true));
+        Check.Throws<InvalidDataException>(()=>LocalPvfPotionCatalog.Parse(PotionTests.Template(1298),capsule));
         var parsed=LocalPvfPotionCatalog.Parse(template,Text());
         var stats=parsed.NativeSelfStatChanges!;
         Check.Equal(300000u,stats.DurationMilliseconds);Check.Equal(5,stats.Changes.Length);

@@ -1,5 +1,7 @@
 # 普通恢复、解除异常与自身临时属性药剂
 
+110CN 超速胶囊（1298）允许使用原版 `[waste] 1`，仍按普通自身属性药剂扣除一件。攻速、移速及持续时间从 PVF 读取。该兼容条件不适用于其他编号或 100CN。
+
 入口为 [LocalPotionModule](../../Server/src/Serve100.Host/LocalPotionModule.cs)、[药水规则与执行器](../../Server/src/Serve100.Game/LocalPotions.cs)、[PVF目录](../../Server/src/Serve100.Infrastructure/Resources/LocalPvfPotionCatalog.cs)和[44协议](../../Server/src/Serve100.Protocol/LocalPotionPackets.cs)。复用已有角色owner、串行命令和一次prepared资产事务。普通效果不授予击杀或结算资格；APC 人偶的击杀授权和神圣祝福的自动复活分别按下述专用合同处理。
 
 110CN 仲裁者的天平达到 100% 后再次使用 `490714019` 时，保留 C507 动作 359 的失败回包，向当前角色同步 N2441 实际进度，并通过 N488 提醒先通关均衡仲裁者。此次不扣药，也不改变超过 100% 的进度。参数错误、事务失败和已成功请求的重放均不会触发这条提示。
