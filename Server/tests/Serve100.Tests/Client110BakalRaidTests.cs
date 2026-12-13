@@ -317,6 +317,32 @@ public static partial class Client110BakalRaidTests
     {
         using var pvf = new PvfResourceProvider(pvfPath, profilePath, budgetPolicy: ResourceBudgetPolicy.Client110);
         var templates = new LocalPvfItemTemplates(pvf);
+        var clear = new Client110ClearRewardCatalog(pvf, templates);
+        foreach (var content in Enum.GetValues<Client110ClearContent>())
+        {
+            int tiers = content switch
+            {
+                Client110ClearContent.PreBakal => 1,
+                Client110ClearContent.Ispins or Client110ClearContent.Noblesse => 3,
+                _ => 4
+            };
+            for (int tier = 0; tier < tiers; tier++)
+            {
+                var low = clear.Draw(content, tier, 0, 1, _ => 0);
+                var high = clear.Draw(content, tier, 0, 1, n => n - 1);
+                Check.True(low.Length > 0 && high.Length > 0);
+                Check.True(low.Concat(high).All(i => i.Count > 0 && i.Id != 490000001 && templates.Get(i.Id) != null));
+            }
+        }
+        Check.True(clear.Draw(Client110ClearContent.GaeBolg, 0, 0, 0, _ => 0).Any(i => i.Id == 10341835 && i.Count == 449));
+        Check.True(clear.Draw(Client110ClearContent.Noblesse, 0, 0, 0, _ => 0).Any(i => i.Id == 10333178 && i.Count == 6));
+        var gae = clear.Draw(Client110ClearContent.GaeBolg, 3, 0, 0, _ => 0);
+        Check.True(gae.Any(i => i.Id == 10341836 && i.Count == 4) && gae.Any(i => i.Id == 10336701));
+        Check.True(clear.Draw(Client110ClearContent.GaeBolg, 0, 0, 0, n => n - 1).Any(i => i.Id == 10343455 && i.Gold == 1));
+        var war = clear.Draw(Client110ClearContent.PreBakal, 0, 0, 1, _ => 0);
+        Check.True(war.Any(i => i.Rule != null) && war.All(i => i.Id is not (10336742 or 10336743)));
+        Check.Equal(60u, (uint)clear.Draw(Client110ClearContent.Ispins, 0, 0, 1, _ => 0)
+            .Where(i => i.Id == 10334652).Sum(i => i.Count));
         var flips = Client110BakalFlipCatalog.Load(pvf, templates);
         foreach (bool hard in new[] { false, true })
         {

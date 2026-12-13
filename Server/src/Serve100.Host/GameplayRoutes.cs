@@ -430,6 +430,8 @@ public static class GameplayRoutes
         builder.ApplyAdapter(routes => LocalPrionBuffModule.Routes(routes, TimeProvider.System), "LocalPrionBuff");
         builder.AddRangeUnique(LocalRaidEffectCoinModule.Routes(), "LocalRaidEffectCoin");
 
+        var clearRewards110 = pvf110 is not null && services.GetService<PvfResourceProvider>() is { BudgetPolicy.IsClient110: true } source110
+            ? new Client110ClearRewardCatalog(source110, pvf110) : null;
         // 7. 110CN Legion & Pre-Bakal (81/83/84/91)
         var parties110 = services.GetService<LocalPartyWorld>();
         Func<RouteContext, ushort, uint, CancellationToken, ValueTask>? onGrowthContentCleared110 =
@@ -445,6 +447,7 @@ public static class GameplayRoutes
                 legionBakal110,
                 strictGates: bakalOptions110.StrictGates,
                 rewardGranter: null,
+                clearRewards: clearRewards110,
                 itemTemplates: itemTemplates110,
                 prepareItems: pvf110 is null ? null : ids => _ = pvf110.Prepare(ids),
                 extraOpenEventIds: festival110?.GetActiveEventIds(),
@@ -471,6 +474,7 @@ public static class GameplayRoutes
             routes => Client110AdvancedDungeonModule.Routes(
                 routes,
                 clock110,
+                clearRewards: clearRewards110,
                 itemTemplates: itemTemplates110,
                 prepareItems: pvf110 is null ? null : ids => _ = pvf110.Prepare(ids),
                 parties: services.GetService<LocalPartyWorld>(),
@@ -491,6 +495,7 @@ public static class GameplayRoutes
             routes => Client110NoblesseCodeModule.Routes(
                 routes,
                 clock110,
+                clearRewards: clearRewards110,
                 itemTemplates: itemTemplates110,
                 prepareItems: pvf110 is null ? null : ids => _ = pvf110.Prepare(ids),
                 equipmentPool: bakalOptions110.EquipmentRewards,

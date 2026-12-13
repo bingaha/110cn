@@ -4,6 +4,21 @@
 
 ## 110CN 巴卡尔、军团与机械崛起：开战
 
+### 军团、开战、盖波加与贵族机要的通关箱
+
+110CN 原生路由在 [GameplayRoutes](../../Server/src/Serve100.Host/GameplayRoutes.cs) 加载一份 [通关奖励目录](../../Server/src/Serve100.Infrastructure/Resources/Client110ClearRewardCatalog.cs)，与巴卡尔共用 [奖励箱解析](../../Server/src/Serve100.Infrastructure/Resources/Client110BakalFlipCatalog.cs) 和 [虚拟物品解析](../../Server/src/Serve100.Infrastructure/Resources/Client110VirtualItemResolver.cs)。启动时检查奖励箱、权重、数量、智能掉落组和最终模板。未注入原生资源的独立测试路由保留旧计算方式。
+
+| 玩法 | 选箱依据 | 结算范围 |
+|---|---|---|
+| 伊斯大陆、次元回廊、幽暗岛 | `contents/2022/stolenlandispins/etc/legionsystem.etc` 的 party / normal / basic，加各自 `stolenlandispins.etc`、`myresdimensioncloister.etc`、`duskyisland.etc` 的作战档位 `[reward data]` | 每次合资格阶段结算各抽一次基础箱和作战箱。同档重复的相同表只使用一次 |
+| 机械崛起：开战 | `etc/dungeonspecialreward.etc` 的 100003219 | 普通渠道，含惊喜箱。虚拟装备 10336742、10336743 没有立即开启标签，按组 6000、6001 解析 |
+| 代号：盖波加 | 同表 100003325 | 四层全通后按本服 400、600、800、1100 分划入一至四档，按成员独立抽取。零档乱入另计。同一箱内的多个 `[booster info]` 都要结算 |
+| 贵族机要 | 同表 400001978 | 普通、冒险、勇士分别按难度 0、1、2 抽通关箱。按实际数量发放，移除原通关材料十倍计算和独立卡片抽取。棋盘战利品与角色槽位另行分配 |
+
+军团结算界面的槽位有限，合并重复材料只影响显示。发奖和失败重试保留逐件数量及装备词条规则。基础与作战池之外的账号、通行证、网吧、独立任务和特殊条件奖励不自动叠加，旧代码额外补发的光迹、奖章等也不会凭空补齐。盖波加积分分档沿用本服规则，PVF 特殊奖励表提供档号及奖池。
+
+经济调整应覆盖实际启用的全部候选箱。在选定的一层箱内增加独立必得材料池，避免同时在基础和作战两层重复设置。真实 PVF 回归入口为 [Client110BakalRaidTests](../../Server/tests/Serve100.Tests/Client110BakalRaidTests.cs) 的 NativeFlipRewards。
+
 ### 巴卡尔翻牌与虚拟物品调研
 
 `contents/2022/bakalraid/etc/bakal.etc` 的普通和困难阶段分别有 `[CLEAR REWARD ITEM]`。普通 `party_card` 选择器 0、`squad_item` 选择器 -1，困难两者为 1。样本分别为 5+11、8+13 个容器。两类独立抽取，竞拍、网吧奖励另计。容器的 `[booster info]` 每段按自身权重和抽取，保留相同道具不同数量的行。37 个容器中 74 段 `[equipment random option]` 都引用 10337809 和 10337810，权重 47400 和 926000。按 [现有礼盒抽取](../../Server/src/Serve100.Game/LocalGiftBoxes.Random.cs) 归一化后分别约 4.87% 和 95.13%，不补 26600 空奖。其他同类段权重总和从 9300 到 10000085，未发现统一百万分母的依据。

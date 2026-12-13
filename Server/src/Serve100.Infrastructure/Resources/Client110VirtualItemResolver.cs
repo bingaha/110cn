@@ -28,8 +28,8 @@ internal sealed class Client110VirtualItemResolver
                 leaves.Add(id);
                 continue;
             }
-            if (!script.Fields.Any(f => f.Name == "instantly open")
-                || !uint.TryParse(script.Section("smart drop group id"), out uint group)
+            // 开战的 6000、6001 组没有立即开启标签。翻牌直接结算，以虚拟类型、掉落组和占位池共同识别。
+            if (!uint.TryParse(script.Section("smart drop group id"), out uint group)
                 || GiftResourceScript.Integers(script.Section("etc")) is not [1,490000001, > 0,1])
                 throw new InvalidDataException($"Unsupported virtual equipment reward {id}");
             roots.Add(id, group);

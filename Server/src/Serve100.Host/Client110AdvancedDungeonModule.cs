@@ -369,6 +369,7 @@ public static partial class Client110AdvancedDungeonModule
         IClient110AdvancedDungeonStore? advancedStore,
         int startCountdownMs = 0)
     {
+        public Client110ClearRewardCatalog? ClearRewards { get; init; }
         public readonly ConcurrentDictionary<uint, CharacterState> Characters = new();
         public readonly ConcurrentDictionary<Guid, CharacterState> PartyStates = new();
         public Func<DateTimeOffset> Clock { get; } = clock;
@@ -524,10 +525,11 @@ public static partial class Client110AdvancedDungeonModule
         Client110LegionEquipmentRewardPool? equipmentPool = null,
         LocalPartyDungeonCoordinator? partyDungeons = null,
         IClient110AdvancedDungeonStore? advancedStore = null,
-        int startCountdownMs = 0)
+        int startCountdownMs = 0,
+        Client110ClearRewardCatalog? clearRewards = null)
     {
         ArgumentNullException.ThrowIfNull(inner);
-        var runtime = new RuntimeState(clock ?? (() => DateTimeOffset.UtcNow), itemTemplates, prepareItems, parties, equipmentPool, partyDungeons, advancedStore, startCountdownMs);
+        var runtime = new RuntimeState(clock ?? (() => DateTimeOffset.UtcNow), itemTemplates, prepareItems, parties, equipmentPool, partyDungeons, advancedStore, startCountdownMs) { ClearRewards = clearRewards };
         _activeClearCardContextResolver = runtime.ResolveClearCardContextForChar;
         _activeRuntime = runtime;
         var owned = new HashSet<ushort>(OwnedOpcodes);
@@ -2791,7 +2793,7 @@ public static partial class Client110AdvancedDungeonModule
         byte[]? rewardN2362 = null;
         uint clearScore = 0;
         uint clearSeq = 0;
-        ImmutableArray<(uint ItemId, uint Count)> rewardItems = default;
+        var rewardsByCharacter = new Dictionary<uint, ImmutableArray<(uint ItemId, uint Count)>>();
 
         lock (gbState.SyncRoot)
         {
@@ -2807,14 +2809,11 @@ public static partial class Client110AdvancedDungeonModule
             AwardGaeBolgStageScoreLocked(gbState, 3);
             gbState.GaeBolgTotalScore = Math.Max(gbState.GaeBolgTotalScore, 400u);
             clearScore = gbState.GaeBolgTotalScore;
-            rewardItems = BuildGaeBolgClearRewards(clearScore);
             gbState.GaeBolgClearCounter++;
             clearSeq = gbState.GaeBolgClearCounter;
 
-            var category0 = rewardItems
-                .Select(r => new Client110GaeBolgRewardItem(r.ItemId, r.Count))
-                .ToImmutableArray();
-            byte specialCardFlag = (byte)(clearScore >= 600u ? 1 : 0);
+            // 各成员单独抽取，通知、即时入包和失败重试共用本次结果。
+            int tier = clearScore switch { >= 1100 => 3, >= 800 => 2, >= 600 => 1, _ => 0 };
             var memberRewards = new List<Client110GaeBolgMemberReward>(Math.Max(1, scope.OnlineMembers.Count));
             var seenSlots = new HashSet<byte>();
             for (int i = 0; i < scope.OnlineMembers.Count; i++)
@@ -2822,16 +2821,19 @@ public static partial class Client110AdvancedDungeonModule
                 byte slot = (byte)Math.Clamp(scope.OnlineMembers[i].PartySlot, 0, 3);
                 if (!seenSlots.Add(slot))
                     continue;
+                var member = scope.OnlineMembers[i];
+                var actor = member.Peer.Session.Snapshot.Get<LocalAccountSnapshot>()?.Selected;
+                var cards = runtime.ClearRewards?.Draw(Client110ClearContent.GaeBolg, tier,
+                    actor?.Job ?? 0, actor?.Gameplay.Progression.GrowType ?? 0,
+                    n => (uint)RandomNumberGenerator.GetInt32(checked((int)n)));
+                ImmutableArray<(uint ItemId, uint Count)> items = cards is null
+                    ? BuildGaeBolgClearRewards(clearScore)
+                    : cards.Select(c => (c.Id, (uint)c.Count)).ToImmutableArray();
+                rewardsByCharacter.Add(member.CharId, items);
+                var category0 = items.Select(r => new Client110GaeBolgRewardItem(r.ItemId, r.Count)).ToImmutableArray();
                 memberRewards.Add(new Client110GaeBolgMemberReward(
                     MemberSlotIndex: slot,
-                    HasSpecialCardFlag: specialCardFlag,
-                    Categories: [category0, [], [], [], [], []]));
-            }
-            if (memberRewards.Count == 0)
-            {
-                memberRewards.Add(new Client110GaeBolgMemberReward(
-                    MemberSlotIndex: 0,
-                    HasSpecialCardFlag: specialCardFlag,
+                    HasSpecialCardFlag: cards is null ? (byte)(tier > 0 ? 1 : 0) : cards.Max(c => c.Gold),
                     Categories: [category0, [], [], [], [], []]));
             }
 
@@ -2843,13 +2845,14 @@ public static partial class Client110AdvancedDungeonModule
         // 全队每名成员在通关瞬间即原子直发入包落库 MySQL（彻底杜绝未回城前重启/掉线丢奖），
         // 若副本内提交因并发暂未成功，再退回 PendingGaeBolgRewards 等候区兜底重试。
         var deliveredChars = new HashSet<uint>();
-        var immediateItems = rewardItems.Select(static r => (r.ItemId, r.Count, false)).ToImmutableArray();
         for (int i = 0; i < scope.OnlineMembers.Count; i++)
         {
             var member = scope.OnlineMembers[i];
             uint memberCharId = member.CharId;
             if (memberCharId == 0 || !deliveredChars.Add(memberCharId))
                 continue;
+            if (!rewardsByCharacter.TryGetValue(memberCharId, out var rewardItems)) continue;
+            var immediateItems = rewardItems.Select(static r => (r.ItemId, r.Count, false)).ToImmutableArray();
             string deliveryKey = $"client110:gaebolg:{memberCharId}:{scope.StateKey}:{clearSeq}:{now}";
             ushort memberSeq = member.Peer.Session.Id == senderContext.Session.Id ? sequence : (ushort)0;
             bool ok = await TryDeliverDirectRewardImmediateAsync(

@@ -143,7 +143,8 @@ public static class Client110LegionPreBakalModule
         LocalPartyWorld? parties = null,
         int preBakalStartCountdownMs = 0,
         Func<LocalBattlePassDefinition?>? battlePass = null,
-        Func<RouteContext, ushort, uint, CancellationToken, ValueTask>? onContentCleared = null)
+        Func<RouteContext, ushort, uint, CancellationToken, ValueTask>? onContentCleared = null,
+        Client110ClearRewardCatalog? clearRewards = null)
     {
         ArgumentNullException.ThrowIfNull(inner);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -159,7 +160,7 @@ public static class Client110LegionPreBakalModule
             parties,
             Math.Max(0, preBakalStartCountdownMs),
             battlePass,
-            onContentCleared);
+            onContentCleared) { ClearRewards = clearRewards };
 
         return BuildRoutes(inner, runtime);
     }
@@ -256,6 +257,7 @@ public static class Client110LegionPreBakalModule
         Func<LocalBattlePassDefinition?>? battlePass = null,
         Func<RouteContext, ushort, uint, CancellationToken, ValueTask>? onContentCleared = null)
     {
+        public Client110ClearRewardCatalog? ClearRewards { get; init; }
         public Client110LegionBakalCatalog Catalog { get; } = catalog;
         public bool StrictGates { get; } = strictGates;
         public Func<RouteContext, Client110LegionRewardGrant, CancellationToken, ValueTask<bool>>? RewardGranter { get; } = rewardGranter;
@@ -2972,14 +2974,16 @@ public static class Client110LegionPreBakalModule
             }
             uint equipmentQualitySeed = DeterministicQualitySeed(grant.DeliveryKey, i);
             bool isCustomEpic = equipmentPool is not null && equipmentPool.CustomEpics.Contains(itemId);
-            var optionRule = ResolveContentOptionLevelRule(grant.ContentCode, grant.MailTitle, isCustomEpic);
-            int itemIndex = i;
+            var optionRule = grant.FlipRules.IsDefault
+                ? ResolveContentOptionLevelRule(grant.ContentCode, grant.MailTitle, isCustomEpic)
+                : grant.FlipRules[i];
+            int itemIndex = i, optionStep = 0;
             ulong DeterministicOptionRoll(ulong bound)
-                => bound <= 1 ? 0 : DeterministicDraw($"{grant.DeliveryKey}:opt:{itemIndex}", 0, (uint)Math.Min(bound, uint.MaxValue)) % bound;
+                => bound <= 1 ? 0 : DeterministicDraw($"{grant.DeliveryKey}:opt:{itemIndex}", optionStep++, (uint)Math.Min(bound, uint.MaxValue)) % bound;
             attachments.Add(BuildDirectRewardGrant(template, count, now, equipmentQualitySeed, optionRule, random: DeterministicOptionRoll));
         }
 
-        if (attachments.Count == 0)
+        if (attachments.Count == 0 || (!grant.FlipRules.IsDefault && missingIds.Count != 0))
         {
             await context.RecordResultAsync("Client110LegionRewardTemplateMissing", JsonSerializer.Serialize(new
             {
@@ -6242,55 +6246,69 @@ public static class Client110LegionPreBakalModule
                     noRewardFlags[slot] = 0;
 
                     string memberSeed = $"ispins:{weekKey}:{clearedPhase}:{runSeq}:{ispinsRunToken}:{member.Account.Account}:{member.Character.Id}";
-                    var (basicEquips, additionalEquips) = RollLegionStageEquipments(
-                        runtime.Catalog.EquipmentRewards,
-                        runtime.Catalog.EquipmentRewards.IspinsFusions,
-                        memberSeed,
-                        guaranteedEpics: 0,
-                        bonusCustomChancePer10000: bonusCustomChance,
-                        fusionChancePer10000: 375,
-                        includeGuaranteedFusion: false);
-
-                    var memberBasic = new List<Client110LegionRewardItem>();
-                    var memberAdditional = new List<Client110LegionRewardItem>();
                     var grantItems = ImmutableArray.CreateBuilder<(uint, uint)>();
-
-                    void AddBasic(uint id, uint cnt)
+                    ImmutableArray<LocalClient110OptionLevelRule?> rules = default;
+                    if (runtime.ClearRewards is { } catalog)
                     {
-                        if (id == 0 || cnt == 0) return;
-                        grantItems.Add((id, cnt));
-                        memberBasic.Add(new(id, cnt));
+                        int step = 0;
+                        var cards = catalog.Draw(Client110ClearContent.Ispins, tier.TierIndex, member.Character.Job,
+                            member.Character.Gameplay.Progression.GrowType, bound => DeterministicDraw(memberSeed, step++, bound));
+                        grantItems.AddRange(cards.Select(c => (c.Id, (uint)c.Count)));
+                        rules = cards.Select(c => c.Rule).ToImmutableArray();
+                        (basicLists[slot], additionalLists[slot], goldCardFlags[slot]) = BuildCardDisplay(cards, runtime.ItemTemplates);
                     }
-                    void AddAdditional(uint id, uint cnt, ushort goldFlag = 0)
+                    else
                     {
-                        if (id == 0 || cnt == 0) return;
-                        grantItems.Add((id, cnt));
-                        memberAdditional.Add(new(id, cnt, Field0C: goldFlag));
-                    }
+                        var (basicEquips, additionalEquips) = RollLegionStageEquipments(
+                            runtime.Catalog.EquipmentRewards,
+                            runtime.Catalog.EquipmentRewards.IspinsFusions,
+                            memberSeed,
+                            guaranteedEpics: 0,
+                            bonusCustomChancePer10000: bonusCustomChance,
+                            fusionChancePer10000: 375,
+                            includeGuaranteedFusion: false);
 
-                    // 基础材料写入 N2260 独立槽位 {0,1,6,10}（最多 4 项，避免踩入 {2..5,7..9} 合并槽被覆盖）
-                    AddBasic(ItemIspinsSplitBreath, splitBreathCount);
-                    if (fusedBreathCount > 0) AddBasic(ItemIspinsFusedBreath, fusedBreathCount);
-                    AddBasic(ItemBeryl, berylCount);
-                    AddBasic(ItemFlawlessCore, 100u);
+                        var memberBasic = new List<Client110LegionRewardItem>();
+                        var memberAdditional = new List<Client110LegionRewardItem>();
 
-                    // 勇者光迹一关一个（全通 4 龙共 4 个）+ 定制史诗/融合贴膜放入 N2261 独立槽位并触发金牌(Field0C=1)
-                    AddAdditional(runtime.Catalog.Ispins.TotalRewardItemId, 1u);
-                    bool gotGoldItem = false;
-                    foreach (uint equipId in basicEquips)
-                    {
-                        AddAdditional(equipId, 1u, goldFlag: 1);
-                        gotGoldItem = true;
-                    }
-                    foreach (uint equipId in additionalEquips)
-                    {
-                        AddAdditional(equipId, 1u, goldFlag: 1);
-                        gotGoldItem = true;
-                    }
-                    goldCardFlags[slot] = gotGoldItem;
 
-                    basicLists[slot] = memberBasic;
-                    additionalLists[slot] = memberAdditional;
+                        void AddBasic(uint id, uint cnt)
+                        {
+                            if (id == 0 || cnt == 0) return;
+                            grantItems.Add((id, cnt));
+                            memberBasic.Add(new(id, cnt));
+                        }
+                        void AddAdditional(uint id, uint cnt, ushort goldFlag = 0)
+                        {
+                            if (id == 0 || cnt == 0) return;
+                            grantItems.Add((id, cnt));
+                            memberAdditional.Add(new(id, cnt, Field0C: goldFlag));
+                        }
+
+                        // 基础材料写入 N2260 独立槽位 {0,1,6,10}（最多 4 项，避免踩入 {2..5,7..9} 合并槽被覆盖）
+                        AddBasic(ItemIspinsSplitBreath, splitBreathCount);
+                        if (fusedBreathCount > 0) AddBasic(ItemIspinsFusedBreath, fusedBreathCount);
+                        AddBasic(ItemBeryl, berylCount);
+                        AddBasic(ItemFlawlessCore, 100u);
+
+                        // 勇者光迹一关一个（全通 4 龙共 4 个）+ 定制史诗/融合贴膜放入 N2261 独立槽位并触发金牌(Field0C=1)
+                        AddAdditional(runtime.Catalog.Ispins.TotalRewardItemId, 1u);
+                        bool gotGoldItem = false;
+                        foreach (uint equipId in basicEquips)
+                        {
+                            AddAdditional(equipId, 1u, goldFlag: 1);
+                            gotGoldItem = true;
+                        }
+                        foreach (uint equipId in additionalEquips)
+                        {
+                            AddAdditional(equipId, 1u, goldFlag: 1);
+                            gotGoldItem = true;
+                        }
+                        goldCardFlags[slot] = gotGoldItem;
+
+                        basicLists[slot] = memberBasic;
+                        additionalLists[slot] = memberAdditional;
+                    }
 
                     lock (member.OwnState.SyncRoot)
                     {
@@ -6301,7 +6319,7 @@ public static class Client110LegionPreBakalModule
                             MailSender: "失落之地：伊斯大陆",
                             MailTitle: "伊斯大陆作战通关奖励",
                             MailBody: $"已完成伊斯大陆阶段 {clearedPhase + 1} 作战，请查收通关奖励。",
-                            Items: grantItems.ToImmutable()));
+                            Items: grantItems.ToImmutable()) { FlipRules = rules });
                     }
                 }
 
@@ -6421,60 +6439,74 @@ public static class Client110LegionPreBakalModule
                     noRewardFlags[slot] = 0;
 
                     string memberSeed = $"cloister:{weekKey}:{clearedPhase}:{runSeq}:{cloisterRunToken}:{member.Account.Account}:{member.Character.Id}";
-                    var (basicEquips, additionalEquips) = RollLegionStageEquipments(
-                        runtime.Catalog.EquipmentRewards,
-                        runtime.Catalog.EquipmentRewards.CloisterFusions,
-                        memberSeed,
-                        guaranteedEpics: 0,
-                        bonusCustomChancePer10000: bonusCustomChance,
-                        fusionChancePer10000: 500,
-                        includeGuaranteedFusion: false);
-
-                    var memberBasic = new List<Client110LegionRewardItem>();
-                    var memberOper = new List<Client110LegionRewardItem>();
                     var grantItems = ImmutableArray.CreateBuilder<(uint, uint)>();
+                    ImmutableArray<LocalClient110OptionLevelRule?> rules = default;
+                    if (runtime.ClearRewards is { } catalog)
+                    {
+                        int step = 0;
+                        var cards = catalog.Draw(Client110ClearContent.Cloister, tier.TierIndex, member.Character.Job,
+                            member.Character.Gameplay.Progression.GrowType, bound => DeterministicDraw(memberSeed, step++, bound));
+                        grantItems.AddRange(cards.Select(c => (c.Id, (uint)c.Count)));
+                        rules = cards.Select(c => c.Rule).ToImmutableArray();
+                        (basicLists[slot], operLists[slot], goldCardFlags[slot]) = BuildCardDisplay(cards, runtime.ItemTemplates);
+                    }
+                    else
+                    {
+                        var (basicEquips, additionalEquips) = RollLegionStageEquipments(
+                            runtime.Catalog.EquipmentRewards,
+                            runtime.Catalog.EquipmentRewards.CloisterFusions,
+                            memberSeed,
+                            guaranteedEpics: 0,
+                            bonusCustomChancePer10000: bonusCustomChance,
+                            fusionChancePer10000: 500,
+                            includeGuaranteedFusion: false);
 
-                    void AddBasic(uint id, uint cnt)
-                    {
-                        if (id == 0 || cnt == 0) return;
-                        grantItems.Add((id, cnt));
-                        memberBasic.Add(new(id, cnt));
-                    }
-                    void AddOper(uint id, uint cnt, ushort goldFlag = 0)
-                    {
-                        if (id == 0 || cnt == 0) return;
-                        grantItems.Add((id, cnt));
-                        memberOper.Add(new(id, cnt, Field0C: goldFlag));
-                    }
+                        var memberBasic = new List<Client110LegionRewardItem>();
+                        var memberOper = new List<Client110LegionRewardItem>();
 
-                    // 基础材料写入 N2260 独立槽位 {0,1,6,10}（最多 4 项）；勇者光迹(一关一个)与高价值装备/晶体/贴膜写入 N2324
-                    AddBasic(ItemCloisterHazyFragment, hazyCount);
-                    if (radiantCount > 0)
-                        AddBasic(ItemCloisterRadiantFragment, radiantCount);
-                    AddBasic(ItemBeryl, berylCount);
-                    AddBasic(ItemFlawlessCore, 200u);
 
-                    AddOper(ItemCloisterValorTrace, 1u);
-                    bool gotGoldItem = false;
-                    if (tier.IsTranscendence && DeterministicDraw($"{memberSeed}:cube", 0, 10_000u) < 7_500u)
-                    {
-                        AddOper(ItemWarpedCube, 1u, goldFlag: 1);
-                        gotGoldItem = true;
-                    }
-                    foreach (uint equipId in basicEquips)
-                    {
-                        AddOper(equipId, 1u, goldFlag: 1);
-                        gotGoldItem = true;
-                    }
-                    foreach (uint equipId in additionalEquips)
-                    {
-                        AddOper(equipId, 1u, goldFlag: 1);
-                        gotGoldItem = true;
-                    }
-                    goldCardFlags[slot] = gotGoldItem;
+                        void AddBasic(uint id, uint cnt)
+                        {
+                            if (id == 0 || cnt == 0) return;
+                            grantItems.Add((id, cnt));
+                            memberBasic.Add(new(id, cnt));
+                        }
+                        void AddOper(uint id, uint cnt, ushort goldFlag = 0)
+                        {
+                            if (id == 0 || cnt == 0) return;
+                            grantItems.Add((id, cnt));
+                            memberOper.Add(new(id, cnt, Field0C: goldFlag));
+                        }
 
-                    basicLists[slot] = memberBasic;
-                    operLists[slot] = memberOper;
+                        // 基础材料写入 N2260 独立槽位 {0,1,6,10}（最多 4 项）；勇者光迹(一关一个)与高价值装备/晶体/贴膜写入 N2324
+                        AddBasic(ItemCloisterHazyFragment, hazyCount);
+                        if (radiantCount > 0)
+                            AddBasic(ItemCloisterRadiantFragment, radiantCount);
+                        AddBasic(ItemBeryl, berylCount);
+                        AddBasic(ItemFlawlessCore, 200u);
+
+                        AddOper(ItemCloisterValorTrace, 1u);
+                        bool gotGoldItem = false;
+                        if (tier.IsTranscendence && DeterministicDraw($"{memberSeed}:cube", 0, 10_000u) < 7_500u)
+                        {
+                            AddOper(ItemWarpedCube, 1u, goldFlag: 1);
+                            gotGoldItem = true;
+                        }
+                        foreach (uint equipId in basicEquips)
+                        {
+                            AddOper(equipId, 1u, goldFlag: 1);
+                            gotGoldItem = true;
+                        }
+                        foreach (uint equipId in additionalEquips)
+                        {
+                            AddOper(equipId, 1u, goldFlag: 1);
+                            gotGoldItem = true;
+                        }
+                        goldCardFlags[slot] = gotGoldItem;
+
+                        basicLists[slot] = memberBasic;
+                        operLists[slot] = memberOper;
+                    }
 
                     lock (member.OwnState.SyncRoot)
                     {
@@ -6485,7 +6517,7 @@ public static class Client110LegionPreBakalModule
                             MailSender: "大魔法师的次元回廊",
                             MailTitle: tier.IsTranscendence ? "次元回廊超越难度通关奖励" : "次元回廊通关奖励",
                             MailBody: $"已完成大魔法师的次元回廊阶段 {clearedPhase + 1}（{tier.Name}），请查收奖励。",
-                            Items: grantItems.ToImmutable()));
+                            Items: grantItems.ToImmutable()) { FlipRules = rules });
                     }
                 }
 
@@ -6590,67 +6622,81 @@ public static class Client110LegionPreBakalModule
                     noRewardFlags[slot] = 0;
 
                     string memberSeed = $"dusky:{weekKey}:{clearedPhase}:{runSeq}:{duskyRunToken}:{member.Account.Account}:{member.Character.Id}";
-                    var (basicEquips, additionalEquips) = RollLegionStageEquipments(
-                        runtime.Catalog.EquipmentRewards,
-                        runtime.Catalog.EquipmentRewards.DuskyFusions,
-                        memberSeed,
-                        guaranteedEpics: guaranteedEpics,
-                        bonusCustomChancePer10000: bonusCustomChance,
-                        fusionChancePer10000: fusionChance,
-                        customSharePer10000: tier.IsLiberation ? 6_000 : 3_000,
-                        forceFirstCustomEpic: tier.IsLiberation,
-                        includeGuaranteedFusion: tier.IsLiberation);
-
-                    var memberBasic = new List<Client110LegionRewardItem>();
-                    var memberAdditional = new List<Client110LegionRewardItem>();
                     var grantItems = ImmutableArray.CreateBuilder<(uint, uint)>();
-
-                    void AddBasic(uint id, uint cnt)
+                    ImmutableArray<LocalClient110OptionLevelRule?> rules = default;
+                    if (runtime.ClearRewards is { } catalog)
                     {
-                        if (id == 0 || cnt == 0) return;
-                        grantItems.Add((id, cnt));
-                        memberBasic.Add(new(id, cnt));
+                        int step = 0;
+                        var cards = catalog.Draw(Client110ClearContent.Dusky, tier.TierIndex, member.Character.Job,
+                            member.Character.Gameplay.Progression.GrowType, bound => DeterministicDraw(memberSeed, step++, bound));
+                        grantItems.AddRange(cards.Select(c => (c.Id, (uint)c.Count)));
+                        rules = cards.Select(c => c.Rule).ToImmutableArray();
+                        (basicLists[slot], additionalLists[slot], goldCardFlags[slot]) = BuildCardDisplay(cards, runtime.ItemTemplates);
                     }
-                    void AddAdditional(uint id, uint cnt, ushort goldFlag = 0)
+                    else
                     {
-                        if (id == 0 || cnt == 0) return;
-                        grantItems.Add((id, cnt));
-                        memberAdditional.Add(new(id, cnt, Field0C: goldFlag));
-                    }
+                        var (basicEquips, additionalEquips) = RollLegionStageEquipments(
+                            runtime.Catalog.EquipmentRewards,
+                            runtime.Catalog.EquipmentRewards.DuskyFusions,
+                            memberSeed,
+                            guaranteedEpics: guaranteedEpics,
+                            bonusCustomChancePer10000: bonusCustomChance,
+                            fusionChancePer10000: fusionChance,
+                            customSharePer10000: tier.IsLiberation ? 6_000 : 3_000,
+                            forceFirstCustomEpic: tier.IsLiberation,
+                            includeGuaranteedFusion: tier.IsLiberation);
 
-                    // 基础材料写入 N2260 独立槽位 {0,1,6,10}（按核心材料优先排序，若溢出则低价值材料让位给装备/贴膜/光迹，邮件仍 100% 全额发放）
-                    AddBasic(ItemDuskySettledAura, settledAura);
-                    if (floatingAura > 0) AddBasic(ItemDuskyFloatingAura, floatingAura);
-                    AddBasic(ItemBeryl, berylCount);
-                    AddBasic(ItemFlawlessCore, coreCount);
-                    AddBasic(ItemDimFloatingStone, 10u);
+                        var memberBasic = new List<Client110LegionRewardItem>();
+                        var memberAdditional = new List<Client110LegionRewardItem>();
 
-                    // 勇者光迹一关一个（全通 3 关共 3 个）+ 装备/定制/贴膜/制胜者奖章放入 N2261 独立槽位
-                    AddAdditional(runtime.Catalog.DuskyIsland.TotalRewardItemId, 1u);
-                    bool gotGoldItem = false;
-                    if (allThreeCleared && tier.IsLiberation)
-                    {
-                        AddAdditional(ItemDuskyVictorMedal, 1u, goldFlag: 1);
-                        gotGoldItem = true;
-                    }
-                    foreach (uint equipId in basicEquips)
-                    {
-                        bool isHighValue = runtime.Catalog.EquipmentRewards.CustomEpics.Contains(equipId)
-                            || runtime.Catalog.EquipmentRewards.DuskyFusions.Contains(equipId)
-                            || tier.IsLiberation;
-                        AddAdditional(equipId, 1u, goldFlag: isHighValue ? (ushort)1 : (ushort)0);
-                        if (isHighValue)
+
+                        void AddBasic(uint id, uint cnt)
+                        {
+                            if (id == 0 || cnt == 0) return;
+                            grantItems.Add((id, cnt));
+                            memberBasic.Add(new(id, cnt));
+                        }
+                        void AddAdditional(uint id, uint cnt, ushort goldFlag = 0)
+                        {
+                            if (id == 0 || cnt == 0) return;
+                            grantItems.Add((id, cnt));
+                            memberAdditional.Add(new(id, cnt, Field0C: goldFlag));
+                        }
+
+                        // 基础材料写入 N2260 独立槽位 {0,1,6,10}（按核心材料优先排序，若溢出则低价值材料让位给装备/贴膜/光迹，邮件仍 100% 全额发放）
+                        AddBasic(ItemDuskySettledAura, settledAura);
+                        if (floatingAura > 0) AddBasic(ItemDuskyFloatingAura, floatingAura);
+                        AddBasic(ItemBeryl, berylCount);
+                        AddBasic(ItemFlawlessCore, coreCount);
+                        AddBasic(ItemDimFloatingStone, 10u);
+
+                        // 勇者光迹一关一个（全通 3 关共 3 个）+ 装备/定制/贴膜/制胜者奖章放入 N2261 独立槽位
+                        AddAdditional(runtime.Catalog.DuskyIsland.TotalRewardItemId, 1u);
+                        bool gotGoldItem = false;
+                        if (allThreeCleared && tier.IsLiberation)
+                        {
+                            AddAdditional(ItemDuskyVictorMedal, 1u, goldFlag: 1);
                             gotGoldItem = true;
-                    }
-                    foreach (uint equipId in additionalEquips)
-                    {
-                        AddAdditional(equipId, 1u, goldFlag: 1);
-                        gotGoldItem = true;
-                    }
-                    goldCardFlags[slot] = gotGoldItem;
+                        }
+                        foreach (uint equipId in basicEquips)
+                        {
+                            bool isHighValue = runtime.Catalog.EquipmentRewards.CustomEpics.Contains(equipId)
+                                || runtime.Catalog.EquipmentRewards.DuskyFusions.Contains(equipId)
+                                || tier.IsLiberation;
+                            AddAdditional(equipId, 1u, goldFlag: isHighValue ? (ushort)1 : (ushort)0);
+                            if (isHighValue)
+                                gotGoldItem = true;
+                        }
+                        foreach (uint equipId in additionalEquips)
+                        {
+                            AddAdditional(equipId, 1u, goldFlag: 1);
+                            gotGoldItem = true;
+                        }
+                        goldCardFlags[slot] = gotGoldItem;
 
-                    basicLists[slot] = memberBasic;
-                    additionalLists[slot] = memberAdditional;
+                        basicLists[slot] = memberBasic;
+                        additionalLists[slot] = memberAdditional;
+                    }
 
                     lock (member.OwnState.SyncRoot)
                     {
@@ -6661,7 +6707,7 @@ public static class Client110LegionPreBakalModule
                             MailSender: "幽暗岛",
                             MailTitle: tier.IsLiberation ? "幽暗岛因果毁灭通关奖励" : "幽暗岛作战通关奖励",
                             MailBody: $"已完成幽暗岛阶段 {clearedPhase + 1}（{tier.Name}），请查收奖励。",
-                            Items: grantItems.ToImmutable()));
+                            Items: grantItems.ToImmutable()) { FlipRules = rules });
                     }
                 }
 
@@ -6767,14 +6813,27 @@ public static class Client110LegionPreBakalModule
                         }
 
                         string memberSeed = $"prebakal:{weekKey}:{runSeq}:{preBakalRunToken}:{member.Account.Account}:{member.Character.Id}";
-                        var preBakalEquips = RollPreBakalEquipments(runtime.Catalog.EquipmentRewards, memberSeed);
                         var grantItems = ImmutableArray.CreateBuilder<(uint, uint)>();
-                        grantItems.Add((runtime.Catalog.PreBakal.ClearRewardBoxItemId, 88u));      // 爆龙王印章 x88 (约巴卡尔普通一半)
-                        grantItems.Add((ItemBurningBakalSeal, 14u));                               // 燃烧的爆龙王印章 x14
-                        grantItems.Add((runtime.Catalog.PreBakal.ClearRewardMaterialItemId, 33u)); // 龙之业火 x33
-                        grantItems.Add((ItemBeryl, 100u));                                         // 金绿柱石 x100
-                        foreach (uint equipId in preBakalEquips)
-                            grantItems.Add((equipId, 1u));
+                        ImmutableArray<LocalClient110OptionLevelRule?> rules = default;
+                        if (runtime.ClearRewards is { } catalog)
+                        {
+                            int step = 0;
+                            var cards = catalog.Draw(Client110ClearContent.PreBakal, 0, member.Character.Job,
+                                member.Character.Gameplay.Progression.GrowType, bound => DeterministicDraw(memberSeed, step++, bound));
+                            grantItems.AddRange(cards.Select(c => (c.Id, (uint)c.Count)));
+                            rules = cards.Select(c => c.Rule).ToImmutableArray();
+                        }
+                        else
+                        {
+                            var preBakalEquips = RollPreBakalEquipments(runtime.Catalog.EquipmentRewards, memberSeed);
+
+                            grantItems.Add((runtime.Catalog.PreBakal.ClearRewardBoxItemId, 88u));      // 爆龙王印章 x88 (约巴卡尔普通一半)
+                            grantItems.Add((ItemBurningBakalSeal, 14u));                               // 燃烧的爆龙王印章 x14
+                            grantItems.Add((runtime.Catalog.PreBakal.ClearRewardMaterialItemId, 33u)); // 龙之业火 x33
+                            grantItems.Add((ItemBeryl, 100u));                                         // 金绿柱石 x100
+                            foreach (uint equipId in preBakalEquips)
+                                grantItems.Add((equipId, 1u));
+                        }
 
                         lock (member.OwnState.SyncRoot)
                         {
@@ -6785,26 +6844,14 @@ public static class Client110LegionPreBakalModule
                                 MailSender: "机械崛起：开战",
                                 MailTitle: "机械崛起：开战通关奖励",
                                 MailBody: "已成功讨伐三龙并完成机械崛起：开战，请查收通关奖励。",
-                                Items: grantItems.ToImmutable()));
+                                Items: grantItems.ToImmutable()) { FlipRules = rules });
                         }
 
-                        var equipRewards = preBakalEquips
-                            .Select(id => new Client110PreBakalRewardItem(id, 1u))
-                            .ToArray();
+                        var display = grantItems.Select(i => new Client110PreBakalRewardItem(i.Item1, i.Item2)).ToArray();
                         memberRewards.Add(new Client110PreBakalMemberReward(
                             MemberSlotIndex: member.Slot,
                             NoRewardFlag: 0,
-                            Categories:
-                            [
-                                [
-                                    new Client110PreBakalRewardItem(runtime.Catalog.PreBakal.ClearRewardBoxItemId, 88u),
-                                    new Client110PreBakalRewardItem(ItemBurningBakalSeal, 14u),
-                                    new Client110PreBakalRewardItem(runtime.Catalog.PreBakal.ClearRewardMaterialItemId, 33u),
-                                    new Client110PreBakalRewardItem(ItemBeryl, 100u)
-                                ],
-                                equipRewards.Length > 0 ? equipRewards : null,
-                                null, null, null, null
-                            ]));
+                            Categories: [display.Take(4).ToArray(), display.Skip(4).ToArray(), null, null, null, null]));
                     }
 
                     n2292 = Client110LegionPreBakalPackets.Notice2292(clearSec, memberRewards);
@@ -6851,6 +6898,19 @@ public static class Client110LegionPreBakalModule
                     // 单成员活动进度同步失败绝不能阻断军团/开战主结算流程
                 }
             }
+        }
+
+        private static (List<Client110LegionRewardItem>, List<Client110LegionRewardItem>, bool) BuildCardDisplay(
+            Client110FlipItem[] cards, ILocalItemTemplates? templates)
+        {
+            // 展示时合并重复材料，装备仍逐件保留，发奖始终使用完整抽取结果。
+            var visible = cards.GroupBy(c => c.Id).SelectMany(group =>
+                templates?.Get(group.Key) is { Kind: LocalItemKind.Stackable }
+                    ? new[] { new Client110LegionRewardItem(group.Key, checked((uint)group.Sum(c => (long)c.Count))) }
+                    : group.Select(c => new Client110LegionRewardItem(c.Id, c.Count, Field0C: c.Gold))).ToList();
+            bool gold = cards.Any(c => c.Gold != 0);
+            int split = Math.Min(4, visible.Count - (gold ? 1 : 0));
+            return (visible.Take(split).ToList(), visible.Skip(split).ToList(), gold);
         }
 
         private static void FinalizeLegionPopupMatrices(
