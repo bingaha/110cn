@@ -122,7 +122,9 @@ public sealed partial class LocalPvfPotionCatalog(Func<uint,bool>? hasApc=null) 
         }
         if(isClient110&&script.Section("stackable type").Trim()=="`[unlimited waste]` 0"
             &&!script.Fields.Any(f=>f.Name is "action type" or "summon apc" or "summon npc")
-            &&script.Fields.All(f=>Allowed.Contains(f.Name)||Client110ExtraAllowed.Contains(f.Name))
+            // 无限药剂直售时，材料兑换仅影响商店扣款，不参与使用效果。
+            &&script.Fields.All(f=>Allowed.Contains(f.Name)||Client110ExtraAllowed.Contains(f.Name)
+                ||f.Name is "need material" or "/need material")
             &&script.Section("item category") is ("" or "`event`")
             &&script.Section("impossible contents") is ("" or "`gift`" or "`ban redeemitem`"))
         {
