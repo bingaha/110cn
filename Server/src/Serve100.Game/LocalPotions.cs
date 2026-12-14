@@ -40,7 +40,7 @@ public sealed record LocalPotionNativeApcSummon(uint ActorCode,byte Level,uint D
 public enum LocalPotionNativeStat : byte
 {AllActiveStatusResistance=1,PhysicalAttack,MagicalAttack,HpMaximum,MpMaximum,MoveSpeed,CastSpeed,AttackSpeed,
     PhysicalDefense,MagicalDefense,PhysicalCriticalHit,MagicalCriticalHit}
-public readonly record struct LocalPotionNativeStatChange(LocalPotionNativeStat Stat,int Amount);
+public readonly record struct LocalPotionNativeStatChange(LocalPotionNativeStat Stat,int Amount,bool Percent=false);
 public sealed record LocalPotionNativeSelfStatChanges(uint DurationMilliseconds,ImmutableArray<LocalPotionNativeStatChange> Changes)
 {
     // Catalog preparation can encounter an identical resource through several
@@ -70,6 +70,7 @@ public sealed record LocalPotionDefinition(uint TemplateId,string ResourceHash,b
     public bool NativeDelilahSummon {get;init;}
     public LocalAlchemistPotionEffect? AlchemistEffect {get;init;}
     public ImmutableHashSet<uint> Dungeons { get; init; }=ImmutableHashSet<uint>.Empty;
+    public ImmutableHashSet<uint> ExcludedDungeons { get; init; }=ImmutableHashSet<uint>.Empty;
     public byte? WeeklyDeletionDay { get; init; }
     public LocalPotionNativeSelfStats? NativeSelfStats { get; init; }
     public int WatcherGaugeAward {get;init;}
@@ -279,6 +280,9 @@ public static class LocalPotionRules
         LocalPotionDefinition definition,long now,LocalDungeonState? run=null,LocalChannelTownScene? townScene=null,ILocalTownRoutes? towns=null)
     {
         var character=account.Selected??throw new InvalidDataException("Potion requires a selected character");
+        if(!definition.ExcludedDungeons.IsEmpty&&run is {Phase:not LocalDungeonPhase.Idle}
+            &&(run.Definition is null||definition.ExcludedDungeons.Contains(run.Definition.Id)))
+            throw new InvalidDataException("Potion is excluded from this dungeon");
         LocalAlchemistPotionRules.Validate(definition);
         LocalDungeonMerchantSummons.Validate(definition);
         LocalDungeonOwlSummons.Validate(definition);
