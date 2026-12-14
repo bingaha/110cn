@@ -351,7 +351,18 @@ Lv100史诗自选礼盒 `490023478` 接原生160单选，保留15个类别坐标
 
 [CommerceTests](../../Server/tests/Serve100.Tests/CommerceTests.cs) 及 [CommerceIntegrationTests](../../Server/tests/Serve100.Tests/CommerceIntegrationTests.cs) 覆盖独立字节向量、闭合目录条件、真实文件 SQLite 金币/CERA跨栈与回滚、装备分解来源/产物共同回滚、真实TCP17→171与额外14/完整13、商城53和邮件流程。玩家邮件和邮箱管理测试见 [Mailbox](Mailbox.md)。公共用例不读取实际 PVF 或玩家库；统一集成报告绑定最终源码摘要与 BuildId，不能套用旧报告。实际资源预热与原始兼容回放分开登记，原生UI与购买/领取/提示文字均为 NOT_OBSERVED。
 
-商城材料另接入 SKU105499 林纳斯的秘传模具：严格匹配 `[item]` 资源中的模板490704427、1个、2590点券，按普通账号绑定材料进入背包121..176；复用购买事务、容量校验和重连持久化。仅开放材料取得，武器幻化使用效果尚未接入。SKU100817 自动修理属于 `[selectable character premium]` 的7天独立服务，按资源目录及原资产事务购买、保存slot6期限；效果和每日次数见[装备自动修理](Equipment.md#npc装备修理)。其他契约的期限不代替这项权益。
+商城材料另接入 SKU105499 林纳斯的秘传模具：严格匹配 `[item]` 资源中的模板490704427、1个、2590点券，按普通账号绑定材料进入背包121..176；复用购买事务、容量校验和重连持久化。110CN 的模具使用由[武器幻化](#110cn-武器幻化)处理。SKU100817 自动修理属于 `[selectable character premium]` 的7天独立服务，按资源目录及原资产事务购买、保存slot6期限；效果和每日次数见[装备自动修理](Equipment.md#npc装备修理)。其他契约的期限不代替这项权益。
+
+## 110CN 武器幻化
+
+点券商城 SKU105499 与 NPC 商店使用不同的定价来源。经济移植版赛丽亚「其他」页按下表定价，原点券 SKU 保持不变。两种模具本身都绑定账号。
+
+| 模具 | 模板 | NPC 价格 | 制作与外观归属 |
+|---|---|---|---|
+| 神奇模具 | 490704411 | 1 金币 | 模式 2，制作时检查职业，当前角色独享 |
+| 秘传模具 | 490704427 | 10 个金块（10332524） | 模式 1，制作时不限制当前职业，账号共享 |
+
+[资源目录](../../Server/src/Serve100.Infrastructure/Resources/Client110SkinStorageCatalog.cs)读取 `skin/weaponskincontainer.etc` 的配方及 `etc/weaponskiniteminfo.dat` 的武器列表。当前配方不使用同名的 10308836。[制作请求 C1591](../../Server/src/Serve100.Host/Client110SkinStorageModule.cs) 成功时，[存储事务](../../Server/src/Serve100.Infrastructure/Storage/MySqlStateStore.Client110SkinStorage.cs)扣除一把原武器和一个对应模具，直接解锁皮肤仓库中的外观，不发背包成品。两种外观在[穿戴时](../../Server/src/Serve100.Game/Client110SkinStorage.cs)均检查使用角色的职业。
 
 ## 110CN 勇者光迹与制胜者奖章
 
