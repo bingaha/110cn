@@ -36,7 +36,10 @@ internal static class NativeStatPotionTests
         Check.Equal(5000u,speed.NativeSelfStatChanges!.DurationMilliseconds);
         Check.Equal(new LocalPotionNativeStatChange(LocalPotionNativeStat.AttackSpeed,300),speed.NativeSelfStatChanges.Changes[0]);
         Check.Equal(new LocalPotionNativeStatChange(LocalPotionNativeStat.MoveSpeed,300),speed.NativeSelfStatChanges.Changes[1]);
-        Check.Throws<InvalidDataException>(()=>LocalPvfPotionCatalog.Parse(template,capsule,true));
+        var copy=LocalPvfPotionCatalog.Parse(template,capsule.Replace("`[waste]` 1","`[waste]`\n1"),true);
+        Check.True(!copy.PreserveStack);
+        Check.Equal(speed.NativeSelfStatChanges.Changes[0],copy.NativeSelfStatChanges!.Changes[0]);
+        Check.Throws<InvalidDataException>(()=>LocalPvfPotionCatalog.Parse(template,capsule.Replace("`+`","`%`"),true));
         Check.Throws<InvalidDataException>(()=>LocalPvfPotionCatalog.Parse(PotionTests.Template(1298),capsule));
         var parsed=LocalPvfPotionCatalog.Parse(template,Text());
         var stats=parsed.NativeSelfStatChanges!;

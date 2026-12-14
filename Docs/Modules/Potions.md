@@ -1,6 +1,6 @@
 # 普通恢复、解除异常与自身临时属性药剂
 
-110CN 超速胶囊（1298）允许使用原版 `[waste] 1`，仍按普通自身属性药剂扣除一件。攻速、移速及持续时间从 PVF 读取。该兼容条件不适用于其他编号或 100CN。
+110CN 普通自身定值增益药剂支持 `[waste] 0` 和 `[waste] 1`，按属性、目标及持续时间校验，每次消耗一件，不限定物品编号。100CN 此分支只接受类型 0。百分比炼金药剂仍走专用规则。
 
 入口为 [LocalPotionModule](../../Server/src/Serve100.Host/LocalPotionModule.cs)、[药水规则与执行器](../../Server/src/Serve100.Game/LocalPotions.cs)、[PVF目录](../../Server/src/Serve100.Infrastructure/Resources/LocalPvfPotionCatalog.cs)和[44协议](../../Server/src/Serve100.Protocol/LocalPotionPackets.cs)。复用已有角色owner、串行命令和一次prepared资产事务。普通效果不授予击杀或结算资格；APC 人偶的击杀授权和神圣祝福的自动复活分别按下述专用合同处理。
 
