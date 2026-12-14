@@ -169,7 +169,10 @@ public static class LocalQuestTicketRules
         int scopeLevelCap=ticket.Kind==LocalQuestTicketKind.Epic?epicCap:ticket.Kind==LocalQuestTicketKind.Gm?Math.Min(90,(int)character.Level):character.Level;
         var scoped=ticket.Kind==LocalQuestTicketKind.AnyQuest
             ?explicitIds.Select(id=>catalog.GetValueOrDefault(id)).OfType<LocalQuestTicketQuestDefinition>():definitions.Where(Scope);
-        var candidates=scoped.OrderBy(q=>q.MinimumLevel).ThenBy(q=>q.Id).ToArray();
+        // 同级先处理二觉身份才能领取的卷轴任务，再结算三觉奖励。否则 6423 会抢在 12313 前改变觉醒阶段。
+        var candidates=scoped.OrderBy(q=>q.MinimumLevel)
+            .ThenBy(q=>ticket.VerifiedPerfectAll110&&q.AwakeningAward?.Stage==3)
+            .ThenBy(q=>q.Id).ToArray();
         var selectedIds=candidates.Select(q=>q.Id).ToHashSet();
         var children=new Queue<ushort>(candidates.SelectMany(q=>q.Children));
         while(children.TryDequeue(out ushort childId))
