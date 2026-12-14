@@ -135,10 +135,14 @@ public static class Client110HostGmTests
 
         var n342Accept = acceptFrames.Single(p => p.Class == 0 && p.Opcode == Client110QuestPackets.ClearedQuestsOpcode);
         var r342Accept = new PacketReader(n342Accept.Body);
-        Check.Equal(0u, r342Accept.U32());
+        // Weekly missions and Nightmare Cloister use UI-only flags at level 110.
+        Check.Equal(2u, r342Accept.U32());
+        Check.Equal(8734u, r342Accept.U32());
+        Check.Equal(26533u, r342Accept.U32());
+        Check.Equal(0, h.Store.Account.Selected!.Gameplay.Quests.Cleared.Count);
         r342Accept.End();
 
-        // 2) //questclear2 3145 -> active removed, cleared=1 persisted + 110CN N561(empty) + N342([3145])
+        // 2) //questclear2 3145 -> active removed, cleared=1 persisted + 110CN N561(empty) + N342([3145,8734,26533])
         var clearFrames = await h.SendChatAsync(kind: 2, text: $"//questclear2 {SampleQuestId}");
         Check.True(!h.Store.Account.Selected!.Gameplay.Quests.Active.ContainsKey(SampleQuestId));
         Check.Equal((byte)1, h.Store.Account.Selected!.Gameplay.Quests.Cleared[SampleQuestId]);
@@ -152,8 +156,11 @@ public static class Client110HostGmTests
 
         var n342Clear = clearFrames.Single(p => p.Class == 0 && p.Opcode == Client110QuestPackets.ClearedQuestsOpcode);
         var r342Clear = new PacketReader(n342Clear.Body);
-        Check.Equal(1u, r342Clear.U32());
+        Check.Equal(3u, r342Clear.U32());
         Check.Equal((uint)SampleQuestId, r342Clear.U32());
+        Check.Equal(8734u, r342Clear.U32());
+        Check.Equal(26533u, r342Clear.U32());
+        Check.Equal(1, h.Store.Account.Selected!.Gameplay.Quests.Cleared.Count);
         r342Clear.End();
     }
 

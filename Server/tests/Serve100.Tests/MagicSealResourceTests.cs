@@ -17,7 +17,7 @@ internal static class MagicSealResourceTests
     private static Dictionary<string,string> Texts()=>new(StringComparer.OrdinalIgnoreCase)
     {
         ["etc/randomoption/RandomizedOptionOverall1.etc"]="[option type]\n2 -1 20 7000 7000 3000\n",
-        ["etc/randomoption/RandomizedOptionOverall2.etc"]="[break seal cost]\n2 20 1 150\n[different weight]\n2 1 0 25 2 2 10 30 2 3 30 55\n",
+        ["etc/randomoption/RandomizedOptionOverall2.etc"]="[break seal cost]\n2 20 1 150\n[option modification]\n1 50 100 20 200 400\n[different weight]\n2 1 0 25 2 2 10 30 2 3 30 55\n",
         ["etc/randomoption/OptionQuantity.etc"]="[quantity ratio]\n[common]\n1 10000 2 600 3 0\n[/common]\n[unique]\n1 10000 2 3000 3 200\n[/unique]\n[/quantity ratio]\n[option quantity]\n2 -1 1 20 1 2 2 -1 2 20 1 2 2 -1 3 20 1 1\n",
         ["etc/randomoption/RandomOption.lst"]="15 `Options/attack.etc` 16 `Options/magic.etc` 21 `Options/stuck.etc`",
         ["etc/randomoption/OptionGrouping.etc"]="[option group]\n1000 15 908 16 908 21 1\n[/option group]\n",
@@ -29,7 +29,7 @@ internal static class MagicSealResourceTests
         var texts=Texts();var catalog=new LocalPvfMagicSealCatalog(texts);
         Check.True(catalog.GetMagicSeal(101010374) is null);Check.True(catalog.Prepare(101010374,Equipment,Hash));
         var definition=catalog.GetMagicSeal(101010374)??throw new InvalidDataException();
-        Check.Equal(150U,definition.GoldCost);Check.Equal(Hash,definition.ResourceHash);Check.Equal(3,definition.Tiers.Length);
+        Check.Equal(150U,definition.GoldCost);Check.Equal(200U,definition.ModificationGoldCost);Check.Equal(Hash,definition.ResourceHash);Check.Equal(3,definition.Tiers.Length);
         Check.Equal(7000,definition.Tiers[0].Weight);Check.Equal(2,definition.Tiers[0].MaximumCount);
         Check.Equal(1,definition.Tiers[2].MaximumCount);Check.Equal(30,definition.Tiers[2].MinimumQuality);Check.Equal(55,definition.Tiers[2].MaximumQuality);
         Check.True(definition.Counts.Select(x=>x.Weight).SequenceEqual(new[]{10000,600,0}));
@@ -78,7 +78,7 @@ internal static class MagicSealResourceTests
         templates.RegisterGiftTemplates(gifts.Templates.Values);
         Check.True(ReferenceEquals(armor,templates.GetMagicSeal(100120178)));
         var definition=templates.GetMagicSeal(101010374)??throw new InvalidDataException("Screenshot magic-sealed katana did not prepare");
-        Check.Equal(150U,definition.GoldCost);Check.Equal(templates.Get(101010374)!.ResourceHash,definition.ResourceHash);
+        Check.Equal(150U,definition.GoldCost);Check.Equal(200U,definition.ModificationGoldCost);Check.Equal(templates.Get(101010374)!.ResourceHash,definition.ResourceHash);
         Check.Equal(3,definition.Tiers.Length);Check.True(definition.Tiers[0].Groups[2].Options.Any(x=>x.Value==15 && x.Weight==908));
         Check.True(definition.Tiers[0].Groups[2].Options.Any(x=>x.Value==244 && x.Weight==3));
         Check.True(ReferenceEquals(definition,templates.GetMagicSeal(101010374)));return Task.CompletedTask;
