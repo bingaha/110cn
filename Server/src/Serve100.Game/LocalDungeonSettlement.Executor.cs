@@ -425,7 +425,7 @@ public sealed class LocalDungeonSettlementExecutor(ILocalEntryStore entryStore,I
                             paidCard=LocalClient110GoldRewards.Apply(run,LocalStormLaneCardRewards.Apply(run,paidCard));
                             if(blackDiamondActive&&!run.Definition.DisableBlackDiamondCardReward&&paidCard is {UnavailableReason:null})
                                 paidCard=paidCard with {Cost=0,BlackDiamondFree=true};
-                            if(LocalStormLaneRules.Supported(run.Definition.Id)||LocalClient110GoldRewards.Supported(run.Definition.Id)
+                            if(LocalStormLaneRules.Supported(run.Definition.Id)||run.Definition.GoldRewardFactor is >1
                                 ||freeCard?.Luck is not null||paidCard?.Luck is not null)
                                 _pendingCards=new(account.OwnerGuid,account.Epoch,account.Selected!.Id,run.RunId,input.Body,rewardWeight,play.RankPoint,freeCard,paidCard);
                         }

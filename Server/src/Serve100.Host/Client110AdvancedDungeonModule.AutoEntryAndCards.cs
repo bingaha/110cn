@@ -544,98 +544,6 @@ public static partial class Client110AdvancedDungeonModule
         catch { }
     }
 
-    /// <summary>
-    /// 供 Client110AdvancedClearCardPlanner 复用：构建五大周常高级本的专属通关翻牌物品清单（专属材料 + 保底 105 史诗）。
-    /// </summary>
-    internal static ImmutableArray<(uint ItemId, uint Count, bool UseEnhancedOptionRule, string OptionRuleContent)> BuildAdvancedClearCardSpec(
-        uint dungeonId,
-        int difficulty,
-        Client110AdvancedClearCardContext ctx,
-        string seedKey,
-        Client110LegionEquipmentRewardPool? equipmentPool)
-    {
-        int diff = Math.Clamp(difficulty, 0, 2);
-        var list = ImmutableArray.CreateBuilder<(uint ItemId, uint Count, bool UseEnhancedOptionRule, string OptionRuleContent)>(8);
-        bool hasEpic = false;
-
-        switch (dungeonId)
-        {
-            case MeisterPhase2DungeonId:
-            {
-                foreach (var (id, cnt) in BuildMeisterClearRewards(ctx.MeisterClearedBossCount))
-                    list.Add((id, cnt, false, "meister"));
-                uint baseEpic = RollAdvancedEnhancedEpicItemId(equipmentPool, $"{seedKey}:meister-base-epic");
-                if (baseEpic != 0)
-                {
-                    list.Add((baseEpic, 1u, false, "meister"));
-                    hasEpic = true;
-                }
-                if (ctx.UsedEnhancedTicket)
-                {
-                    uint enhEpic = RollAdvancedEnhancedEpicItemId(equipmentPool, $"{seedKey}:meister-enhanced-epic");
-                    if (enhEpic != 0)
-                        list.Add((enhEpic, 1u, true, "meister"));
-                }
-                break;
-            }
-            case DcodDungeonId:
-            {
-                foreach (var (id, cnt, useEnh) in BuildDcodClearRewards(diff, ctx.UsedEnhancedTicket, seedKey, equipmentPool))
-                {
-                    list.Add((id, cnt, useEnh, "noblesse"));
-                    if (useEnh) hasEpic = true;
-                }
-                uint baseEpic = RollAdvancedEnhancedEpicItemId(equipmentPool, $"{seedKey}:dcod-base-epic");
-                if (baseEpic != 0)
-                {
-                    list.Add((baseEpic, 1u, false, "noblesse"));
-                    hasEpic = true;
-                }
-                break;
-            }
-            case NoblesseSemiDungeonId:
-            {
-                foreach (var (id, cnt, useEnh) in BuildNoblesseSemiClearRewards(
-                    diff, seedKey,
-                    usedEnhancedTicket: ctx.UsedEnhancedTicket,
-                    compensateVoltEpic: ctx.NoblesseVoltScriptedKill,
-                    equipmentPool: equipmentPool))
-                {
-                    list.Add((id, cnt, useEnh, "noblesse-semi"));
-                    if (useEnh) hasEpic = true;
-                }
-                if (!hasEpic)
-                {
-                    uint baseEpic = RollAdvancedEnhancedEpicItemId(equipmentPool, $"{seedKey}:noblesse-semi-base-epic");
-                    if (baseEpic != 0)
-                        list.Add((baseEpic, 1u, false, "noblesse-semi"));
-                }
-                break;
-            }
-            case WhiteCloudValleyDungeonId:
-            {
-                foreach (var (id, cnt, useEnh) in BuildWcvOrSolidarisClearRewards(
-                    isSolidaris: false, diff, ctx.WcvMissionCompleted, seedKey))
-                    list.Add((id, cnt, useEnh, "seon"));
-                uint baseEpic = RollAdvancedEnhancedEpicItemId(equipmentPool, $"{seedKey}:wcv-base-epic");
-                if (baseEpic != 0)
-                    list.Add((baseEpic, 1u, false, "seon"));
-                break;
-            }
-            case SolidarisDungeonId:
-            {
-                foreach (var (id, cnt, useEnh) in BuildWcvOrSolidarisClearRewards(
-                    isSolidaris: true, diff, bonusMissionCompleted: false, seedKey))
-                    list.Add((id, cnt, useEnh, "seon"));
-                uint baseEpic = RollAdvancedEnhancedEpicItemId(equipmentPool, $"{seedKey}:solidaris-base-epic");
-                if (baseEpic != 0)
-                    list.Add((baseEpic, 1u, false, "seon"));
-                break;
-            }
-        }
-
-        return list.ToImmutable();
-    }
 }
 
 /// <summary>
@@ -645,7 +553,10 @@ public static partial class Client110AdvancedDungeonModule
 public sealed class Client110AdvancedClearCardPlanner(
     ILocalItemTemplates itemTemplates,
     Client110LegionEquipmentRewardPool? equipmentPool,
+    Client110AdvancedBonuses bonuses,
+    Func<uint, int, byte, byte, Func<uint,uint>, Client110FlipItem[]> drawBase,
     Action<IEnumerable<uint>>? prepareItems = null,
+    ILocalClient110GrowthCatalog? growth = null,
     Func<DateTimeOffset>? clock = null,
     Func<uint, uint, Client110AdvancedClearCardContext>? contextResolver = null) : IClient110AdvancedClearCardPlanner
 {
@@ -662,11 +573,23 @@ public sealed class Client110AdvancedClearCardPlanner(
             ? contextResolver(character.Id, def.Id)
             : Client110AdvancedDungeonModule.ResolveClearCardContext(character.Id, def.Id, run.SharedPartyGeneration);
         string seedKey = $"adv-card:{def.Id}:{diff}:{character.Id}:{run.RunId:N}:{run.Seed}";
-        var spec = Client110AdvancedDungeonModule.BuildAdvancedClearCardSpec(def.Id, diff, ctx, seedKey, equipmentPool);
-        if (spec.IsDefaultOrEmpty)
-            return null;
+        int baseIndex = 0, bonusIndex = 0;
+        uint BaseRoll(uint bound) => Client110LegionPreBakalModule.DeterministicDraw(seedKey, baseIndex++, bound);
+        uint BonusRoll(uint bound) => Client110LegionPreBakalModule.DeterministicDraw($"{seedKey}:bonus", bonusIndex++, bound);
+        uint Epic()
+        {
+            if (equipmentPool is null || ReferenceEquals(equipmentPool, Client110LegionEquipmentRewardPool.Default))
+                throw new InvalidDataException("Missing PVF equipment pool for advanced rewards");
+            var pool = equipmentPool.CustomEpics.IsDefaultOrEmpty ? equipmentPool.FixedEpics : equipmentPool.CustomEpics;
+            if (pool.IsDefaultOrEmpty) throw new InvalidDataException("Empty PVF equipment pool");
+            return pool[(int)BonusRoll((uint)pool.Length)];
+        }
+        var spec = drawBase(def.Id, diff, character.Job, character.Gameplay.Progression.GrowType, BaseRoll)
+            .Concat(bonuses.Draw(def.Id, diff, ctx.UsedEnhancedTicket, ctx.WcvMissionCompleted,
+                ctx.NoblesseVoltScriptedKill, ctx.MeisterClearedBossCount, BonusRoll, Epic)).ToArray();
+        if (spec.Length == 0) throw new InvalidDataException($"Empty advanced card {def.Id}");
 
-        var ids = spec.Where(s => s.ItemId != 0 && s.Count != 0).Select(s => s.ItemId).Distinct().ToArray();
+        var ids = spec.Select(s => s.Id).Distinct().ToArray();
         if (ids.Length > 0 && prepareItems is not null)
         {
             lock (_prepareLock)
@@ -677,19 +600,17 @@ public sealed class Client110AdvancedClearCardPlanner(
         var items = ImmutableArray.CreateBuilder<LocalDungeonPaidCardItemReward>(spec.Length);
         int eqIndex = 0;
 
-        foreach (var (itemId, count, useEnhanced, optionRuleContent) in spec)
+        // 同模板材料先汇总再按堆叠上限拆分，装备逐件生成独立属性。
+        foreach (var group in spec.GroupBy(item => (item.Id, item.Rule)))
         {
+            var (itemId, optionRule) = group.Key;
+            uint count = checked((uint)group.Sum(item => (long)item.Count));
             if (itemId == 0 || count == 0 || itemTemplates.Get(itemId) is not { } tpl || !LocalItemRules.ValidTemplate(tpl))
-                continue;
+                throw new InvalidDataException($"Invalid advanced reward {itemId} x {count}");
 
             if (tpl.Kind is LocalItemKind.Weapon or LocalItemKind.Equipment)
             {
-                var optionRule = useEnhanced
-                    ? Client110AdvancedDungeonModule.ResolveNoblesseSemiOptionLevelRule(diff, usedEnhancedTicket: true)
-                    : optionRuleContent == "noblesse-semi"
-                        ? Client110AdvancedDungeonModule.ResolveNoblesseSemiOptionLevelRule(diff, usedEnhancedTicket: false)
-                        : Client110LegionPreBakalModule.ResolveContentOptionLevelRule(optionRuleContent);
-
+                if (count > 126 - items.Count) throw new InvalidDataException("Advanced card capacity exceeded");
                 for (uint q = 0; q < count; q++)
                 {
                     int step = eqIndex++;
@@ -698,19 +619,19 @@ public sealed class Client110AdvancedClearCardPlanner(
                     ulong OptionRoll(ulong bound)
                         => bound <= 1 ? 0 : Client110LegionPreBakalModule.DeterministicDraw($"{seedKey}:opt:{step}", optIdx++, (uint)Math.Min(bound, uint.MaxValue)) % bound;
                     var grant = Client110LegionPreBakalModule.BuildDirectRewardGrant(
-                        tpl, 1u, now, qualitySeed, optionLevelRule: optionRule, random: OptionRoll);
+                        tpl, 1u, now, qualitySeed, optionLevelRule: optionRule, growth110: growth, random: OptionRoll);
                     var raw119 = grant.Raw119.IsDefault ? BuildOrdinaryRaw119(tpl, grant.Attributes) : grant.Raw119;
                     var candidate = new LocalDungeonPaidCardItemReward(tpl, grant.Attributes, raw119, ImmutableArray<byte>.Empty);
-                    if (IsValidCardItem(candidate))
-                        items.Add(candidate);
+                    items.Add(candidate);
                 }
             }
             else if (tpl.Kind == LocalItemKind.Stackable)
             {
                 uint stackLimit = Math.Max(1u, tpl.StackLimit);
                 ulong rem = count;
-                while (rem > 0 && items.Count < 126)
+                while (rem > 0)
                 {
+                    if (items.Count >= 126) throw new InvalidDataException("Advanced card capacity exceeded");
                     uint take = (uint)Math.Min(rem, stackLimit);
                     rem -= take;
                     var grant = Client110LegionPreBakalModule.BuildDirectRewardGrant(tpl, take, now);
@@ -720,14 +641,11 @@ public sealed class Client110AdvancedClearCardPlanner(
                     {
                         StackCount = take
                     };
-                    if (IsValidCardItem(candidate))
-                        items.Add(candidate);
+                    items.Add(candidate);
                 }
             }
+            else throw new InvalidDataException($"Unsupported advanced reward {itemId}");
         }
-
-        if (items.Count == 0)
-            return null;
 
         string resourceHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"Client110AdvancedClearCard/v1\n{def.ResourceHash}\n{seedKey}")));
         var plan = new LocalDungeonCardRewardPlan(
@@ -746,23 +664,5 @@ public sealed class Client110AdvancedClearCardPlanner(
         if (attrs.ExpiresAt is { } exp)
             System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(raw.AsSpan(56, 4), checked((int)exp));
         return ImmutableArray.Create(raw);
-    }
-
-    private static bool IsValidCardItem(LocalDungeonPaidCardItemReward item)
-    {
-        if (item.Raw119.IsDefault || item.Raw119.Length != 119 || item.Detail.IsDefault || !item.Detail.IsEmpty)
-            return false;
-        if (item.Attributes.Durability > item.Template.MaximumDurability)
-            return false;
-        if (item.Template.Kind == LocalItemKind.Stackable)
-        {
-            return item.StackCount is uint cnt && cnt > 0 && cnt <= item.Template.StackLimit
-                && item.Attributes.QualitySeed == 0 && item.Attributes.Durability == 0
-                && LocalItemRules.OrdinaryNew(new(Guid.Empty, item.Template, cnt, 0, item.Template.FirstBagSlot, item.Attributes, item.Raw119, item.Detail));
-        }
-        return item.StackCount is null
-            && item.Template.Kind is LocalItemKind.Weapon or LocalItemKind.Equipment
-            && item.Attributes.QualitySeed is > 0 and < 999_999_999
-            && LocalItemRules.OrdinaryNew(new(Guid.Empty, item.Template, 1, 0, item.Template.FirstBagSlot, item.Attributes, item.Raw119, item.Detail));
     }
 }

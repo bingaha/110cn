@@ -46,9 +46,7 @@ public static partial class Client110AdvancedDungeonModule
     public static readonly uint[] GaeBolgStageDungeonIds = [100003322u, 100003323u, 100003324u, 100003325u];
     public const uint GaeBolgEnergyCoreItemId = 10341835u;      // 能量核心 (Shop 100000774 真实货币)
     public const uint GaeBolgSuperCoreBoxItemId = 10341839u;    // 超导能量核心礼盒 (Shop 100000774)
-    public const uint MeisterGoldenBerylItemId = 10327283u;     // 金绿柱石 (110CN PVF 真实材料)
-    public const uint MeisterHarmoniousCrystalItemId = 10327281u; // 炉岩核 (110CN PVF 真实材料)
-    public const uint MeisterMistCoreItemId = 10345004u;        // 雾核 (110CN PVF 真实材料)
+
 
     // 代号：盖波加真实 PVF (contents/2023/codenamegaebolg/etc/codenamegaebolg.cos) 与 DNF.exe 常量
     private const uint GaeBolgUnselectedDifficulty = 4u;        // DNF.exe 0xa9d7c0 / 0xa8f556: 4=未选难度
@@ -370,6 +368,7 @@ public static partial class Client110AdvancedDungeonModule
         int startCountdownMs = 0)
     {
         public Client110ClearRewardCatalog? ClearRewards { get; init; }
+        public Client110AdvancedBonuses? Bonuses { get; init; }
         public readonly ConcurrentDictionary<uint, CharacterState> Characters = new();
         public readonly ConcurrentDictionary<Guid, CharacterState> PartyStates = new();
         public Func<DateTimeOffset> Clock { get; } = clock;
@@ -526,10 +525,11 @@ public static partial class Client110AdvancedDungeonModule
         LocalPartyDungeonCoordinator? partyDungeons = null,
         IClient110AdvancedDungeonStore? advancedStore = null,
         int startCountdownMs = 0,
-        Client110ClearRewardCatalog? clearRewards = null)
+        Client110ClearRewardCatalog? clearRewards = null,
+        Client110AdvancedBonuses? bonuses = null)
     {
         ArgumentNullException.ThrowIfNull(inner);
-        var runtime = new RuntimeState(clock ?? (() => DateTimeOffset.UtcNow), itemTemplates, prepareItems, parties, equipmentPool, partyDungeons, advancedStore, startCountdownMs) { ClearRewards = clearRewards };
+        var runtime = new RuntimeState(clock ?? (() => DateTimeOffset.UtcNow), itemTemplates, prepareItems, parties, equipmentPool, partyDungeons, advancedStore, startCountdownMs) { ClearRewards = clearRewards, Bonuses = bonuses };
         _activeClearCardContextResolver = runtime.ResolveClearCardContextForChar;
         _activeRuntime = runtime;
         var owned = new HashSet<ushort>(OwnedOpcodes);
@@ -1239,7 +1239,8 @@ public static partial class Client110AdvancedDungeonModule
                             progressGauge: wcvState.WcvProgressScore, difficulty: wcvState.WcvDifficulty);
                         uint mState = wcvState.WcvMissionCompleted ? 2u : 1u;
                         Client110WcvMissionRewardSlot slot0 = wcvState.WcvMissionCompleted
-                            ? new Client110WcvMissionRewardSlot(1, SeonThinMistItemId, 5u)
+                            && runtime.Bonuses?.MissionPreview(WhiteCloudValleyDungeonId, wcvState.WcvDifficulty) is { } preview
+                            ? new Client110WcvMissionRewardSlot(1, preview.Id, preview.Count)
                             : default;
                         mission = Client110AdvancedDungeonPackets.N2423WhiteCloudValleyMission(
                             missionNo: wcvState.WcvMissionNo,
@@ -3641,14 +3642,6 @@ public static partial class Client110AdvancedDungeonModule
             securityLevel: state.MeisterSecurityLevel);
     }
 
-    internal static ImmutableArray<(uint ItemId, uint Count)> BuildMeisterClearRewards(uint clearedBossCount)
-        =>
-        [
-            (MeisterGoldenBerylItemId, 120u + clearedBossCount * 20u),
-            (MeisterHarmoniousCrystalItemId, 80u + clearedBossCount * 15u),
-            (MeisterMistCoreItemId, 100u)
-        ];
-
     /// <summary>
     /// 映射盖波加阶段难度 (0..3) 为客户端 N28 / 服务端 LocalDungeonCatalog 一致的副本难度：
     /// F4 (100003325) PVF [difficulty maze] 0 0 0 1 1，且 codenamegaebolg.cos 规定 1/2 阶段打吉赛尔 (Maze 0)、
@@ -4147,22 +4140,6 @@ public static partial class Client110AdvancedDungeonModule
         return BinaryPrimitives.ReadUInt32LittleEndian(hash) % modulus;
     }
 
-    private static uint RollSemiWeighted(string seedKey, ref int step, ReadOnlySpan<(uint Weight, uint Value)> table)
-    {
-        uint total = 0;
-        foreach (var (w, _) in table)
-            total += w;
-        uint draw = DeterministicSemiDraw(seedKey, step++, total);
-        uint acc = 0;
-        foreach (var (w, v) in table)
-        {
-            acc += w;
-            if (draw < acc)
-                return v;
-        }
-        return table[^1].Value;
-    }
-
     /// <summary>
     /// 贵族机要：暮色 PVF 词条等级规则（randomoptiondropvalue.etc gid=27）：
     /// - 普通(0): c0 33~43（强化券 c3 保底 38）；
@@ -4173,81 +4150,6 @@ public static partial class Client110AdvancedDungeonModule
     {
         int diff = Math.Clamp(difficulty, 0, 2);
         return new LocalClient110OptionLevelRule(27, 4, usedEnhancedTicket ? 3 + diff : diff);
-    }
-
-    /// <summary>
-    /// 按 110CN 真实 PVF 结算包 10339730/10339733/10339736 & 10339732/10339735/10339738 [booster info]
-    /// 构建「贵族机要：暮色」分难度通关奖励（黑暗之眼储能器 ×10、金绿柱石、风暴逆鳞普通入场券、概率卡片，
-    /// 以及强化入场券额外高词条 105 史诗 / 博尔特脚本自毁史诗补偿）。
-    /// </summary>
-    public static ImmutableArray<(uint ItemId, uint Count, bool UseEnhancedOptionRule)> BuildNoblesseSemiClearRewards(
-        int difficulty,
-        string seedKey,
-        bool usedEnhancedTicket = false,
-        bool compensateVoltEpic = false,
-        Client110LegionEquipmentRewardPool? equipmentPool = null)
-    {
-        int diff = Math.Clamp(difficulty, 0, 2);
-        int step = 0;
-        var items = ImmutableArray.CreateBuilder<(uint ItemId, uint Count, bool UseEnhancedOptionRule)>(7);
-
-        // 1. 黑暗之眼储能器 (10333178) & 高效黑暗之眼储能器 (10333179)（PVF 原版权重 ×10 倍率）：
-        //    普通: 1(30%)/2(70%)；冒险: 2(90%)/3(10%)；勇士: 2(20%)/3(80%)
-        uint baseDarkEye = diff switch
-        {
-            0 => RollSemiWeighted(seedKey, ref step, [(3000u, 1u), (7000u, 2u)]),
-            1 => RollSemiWeighted(seedKey, ref step, [(9000u, 2u), (1000u, 3u)]),
-            _ => RollSemiWeighted(seedKey, ref step, [(2000u, 2u), (8000u, 3u)])
-        };
-        uint effDarkEye = diff switch
-        {
-            0 => RollSemiWeighted(seedKey, ref step, [(3000u, 1u), (7000u, 2u)]),
-            1 => RollSemiWeighted(seedKey, ref step, [(9000u, 2u), (1000u, 3u)]),
-            _ => RollSemiWeighted(seedKey, ref step, [(2000u, 2u), (8000u, 3u)])
-        };
-        items.Add((Client110NoblesseCodeModule.DarkEyeBatteryItemId, baseDarkEye * Client110NoblesseCodeModule.DarkEyeBatteryMultiplier, false));
-        items.Add((Client110NoblesseCodeModule.EfficientDarkEyeBatteryItemId, effDarkEye * Client110NoblesseCodeModule.DarkEyeBatteryMultiplier, false));
-
-        // 2. 风暴逆鳞 (普通) 入场券 (10348586) × 1
-        items.Add((Client110NoblesseCodeModule.StormWrathNormalTicketItemId, 1u, false));
-
-        // 3. 金绿柱石 (10327283)（严格对齐 10339732/10339735/10339738 PVF 权重）
-        uint berylCount = diff switch
-        {
-            0 => RollSemiWeighted(seedKey, ref step, [(90361u, 50u), (6024u, 500u), (3614u, 1250u)]),
-            1 => RollSemiWeighted(seedKey, ref step, [(60241u, 50u), (30120u, 100u), (5120u, 500u), (3313u, 1250u), (1205u, 2500u)]),
-            _ => RollSemiWeighted(seedKey, ref step, [(60241u, 50u), (18072u, 100u), (12048u, 150u), (4819u, 500u), (3012u, 1250u), (1205u, 2500u), (602u, 5000u)])
-        };
-        items.Add((Client110NoblesseCodeModule.GoldenBerylItemId, berylCount, false));
-
-        // 4. 贵族机要怪物卡片概率（15% 神器卡 / 3% 传说卡破坏之王后）
-        uint cardRoll = DeterministicSemiDraw(seedKey, step++, 10_000u);
-        if (cardRoll < 300u)
-            items.Add((Client110NoblesseCodeModule.NoblesseLegendCardItemId, 1u, false));
-        else if (cardRoll < 1800u)
-            items.Add((Client110NoblesseCodeModule.NoblesseRareCardItemIds[(int)DeterministicSemiDraw(seedKey, step++, (uint)Client110NoblesseCodeModule.NoblesseRareCardItemIds.Length)], 1u, false));
-
-        // 5. 消耗「强化之贵族机要 : 暮色」入场券：额外必得 1 件高词条 105 史诗/自定义史诗
-        if (usedEnhancedTicket)
-        {
-            uint enhancedEpic = Client110NoblesseCodeModule.RollNoblesseBoardEpicItemId(
-                diff, Client110NoblesseCodeModule.FinalBossDungeonId, $"{seedKey}:enhanced", preferCustom: true, equipmentPool);
-            items.Add((enhancedEpic, 1u, true));
-        }
-
-        // 6. 若博尔特MX-3 (map 100008790) 走脚本自毁零地面掉落路径：按暮色领主爆率补偿 1 次 105 史诗 Roll
-        if (compensateVoltEpic)
-        {
-            uint voltChance = diff switch { 0 => 3500u, 1 => 4500u, _ => 5500u };
-            if (DeterministicSemiDraw(seedKey, step++, 10_000u) < voltChance)
-            {
-                uint voltEpic = Client110NoblesseCodeModule.RollNoblesseBoardEpicItemId(
-                    diff, 400001974u, $"{seedKey}:volt", preferCustom: false, equipmentPool);
-                items.Add((voltEpic, 1u, false));
-            }
-        }
-
-        return items.ToImmutable();
     }
 
     private static byte[] BuildNoblesseSemiInfo(CharacterState state, int? stateOverride, uint now, uint? remainTimeOverride = null, uint subStateOverride = 0u)

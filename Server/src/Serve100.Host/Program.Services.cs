@@ -470,6 +470,9 @@ public static partial class Program
                 builder.Services.AddSingleton<ILocalOperationHopeRewardCatalog>(sp=>sp.GetRequiredService<LocalOperationHopeRewardCatalog>());
                 if(bridge110)
                 {
+                    builder.Services.AddSingleton(sp => Client110AdvancedBonuses.Load(
+                        sp.GetRequiredService<PvfResourceProvider>(), sp.GetRequiredService<LocalPvfItemTemplates>()));
+                    builder.Services.AddSingleton<Client110AdvancedRewardCatalog>();
                     builder.Services.AddSingleton<IClient110AdvancedClearCardPlanner>(sp=>
                     {
                         var pvfTemplates=sp.GetRequiredService<LocalPvfItemTemplates>();
@@ -477,7 +480,10 @@ public static partial class Program
                         return new Client110AdvancedClearCardPlanner(
                             pvfTemplates,
                             bakalOpts?.EquipmentRewards,
-                            ids=>_ = pvfTemplates.Prepare(ids));
+                            sp.GetRequiredService<Client110AdvancedBonuses>(),
+                            sp.GetRequiredService<Client110AdvancedRewardCatalog>().Draw,
+                            ids=>_ = pvfTemplates.Prepare(ids),
+                            sp.GetRequiredService<ILocalClient110GrowthCatalog>());
                     });
                 }
             }

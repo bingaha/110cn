@@ -67,6 +67,18 @@ internal static class LocalGmOfflineMySqlTests
         var original=await Offline(f).ExecuteMaintenanceAsync(command,default);
         Check.Equal(LocalGmOfflineGrantStatus.Replay,original.Status);
         Check.Equal(2u,original.Assets!.Items.Single().Count);
+        var remove=command with {OperationId=Guid.NewGuid(),ItemEdit=edit with {Action="Delete",Count=2,
+            Revision=original.Assets.Revision.ToString(),AccountRevision=original.Assets.AccountRevision.ToString()}};
+        var removed=await Offline(f).ExecuteMaintenanceAsync(remove,default);
+        Check.True(removed.ReadBack,removed.Reason??removed.Status.ToString());
+        Check.True(removed.Assets!.Items.IsEmpty);
+        Check.Equal(LocalGmOfflineGrantStatus.Replay,(await Offline(f).ExecuteMaintenanceAsync(remove,default)).Status);
+        var removeWeapon=command with {OperationId=Guid.NewGuid(),ItemEdit=new(weapon.InstanceId,
+            weapon.Template.TemplateId,weapon.Location,weapon.Slot,removed.Assets.Revision.ToString(),
+            removed.Assets.AccountRevision.ToString(),"Delete",Count:1)};
+        var empty=await Offline(f).ExecuteMaintenanceAsync(removeWeapon,default);
+        Check.True(empty.ReadBack,empty.Reason??empty.Status.ToString());
+        Check.True(LocalItemRules.All(empty.Assets!).IsEmpty);
     }
 
     private static async Task DirectDelivery()

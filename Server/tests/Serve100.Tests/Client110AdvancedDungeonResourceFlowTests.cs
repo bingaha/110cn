@@ -11,8 +11,36 @@ internal static class Client110AdvancedDungeonResourceFlowTests
         string? pvf = Environment.GetEnvironmentVariable("DNF110_PVF_PATH");
         string? profile = Environment.GetEnvironmentVariable("DNF110_PROFILE_PATH");
         if (!string.IsNullOrWhiteSpace(pvf) && !string.IsNullOrWhiteSpace(profile))
+        {
+            yield return ("110CN actual PVF advanced clear pools and direct box delivery",
+                () => VerifyClearPools(pvf, profile));
             yield return ("110CN actual PVF advanced dungeon routes and authoritative terminal room criteria",
                 () => VerifyRoutes(pvf, profile));
+        }
+    }
+
+    private static Task VerifyClearPools(string pvf, string profile)
+    {
+        using var provider = new PvfResourceProvider(pvf, profile, budgetPolicy: ResourceBudgetPolicy.Client110);
+        var templates = new LocalPvfItemTemplates(provider);
+        var rewards = new Client110AdvancedRewardCatalog(provider, templates);
+        uint[] dungeons = [100002627, 400001392, 100003315, 100003312, 100003318];
+        foreach (uint dungeon in dungeons)
+        for (int tier = 0; tier < 3; tier++)
+        foreach (bool last in new[] { false, true })
+        {
+            var items = rewards.Draw(dungeon, tier, 0, 1, n => last ? n - 1 : 0);
+            Check.True(items.Length > 0 && items.All(item =>
+                item.Count > 0 && item.Id != 490000001 && templates.Get(item.Id) != null));
+            if (dungeon is 100003312 or 100003318)
+            {
+                Check.True(items.Any(item => item.Id == 10343400) && items.All(item => item.Id != 10345834));
+                Check.True(items[^1].Id != 10343400 && items[^1].Count == 1);
+            }
+            else
+                Check.True(items.Any(item => item.Id == 10333178));
+        }
+        return Task.CompletedTask;
     }
 
     private static Task VerifyRoutes(string pvf, string profile)

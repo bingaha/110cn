@@ -101,6 +101,33 @@ internal static class GmWebAdminTests
         Check.Equal(edit, JsonSerializer.Deserialize<GmWebMaintenanceRequest>(json, JsonSerializerOptions.Web)!.ItemEdit!);
         Check.Throws<JsonException>(() => JsonSerializer.Deserialize<GmWebMaintenanceRequest>(
             json.Replace("\"location\":0,", ""), JsonSerializerOptions.Web));
+        var delete = edit with { Action = "Delete", Count = 5 };
+        var partial = Plan(delete with { Count = 2 });
+        Check.Equal(3u, partial.Assets.Items.Single(x => x.InstanceId == material.InstanceId).Count);
+        var batch = delete with { Additional = [new(cargo.InstanceId, cargo.Template.TemplateId, 2, 0, 3)] };
+        var removal = Plan(batch);
+        Check.True(!removal.Assets.Items.Any(x => x.InstanceId == material.InstanceId));
+        Check.Equal(2u, removal.Assets.Items.Single(x => x.InstanceId == cargo.InstanceId).Count);
+        Check.True(LocalItemRules.Same(shared, removal.Assets.Items.Single(x => x.InstanceId == shared.InstanceId)));
+        LocalAssetsRules.ValidateGameplayPlan(account, assets, removal.Character, removal.Assets);
+        var (_, deleted) = CommitPlan(account, removal);
+        var roundTrip = JsonSerializer.Deserialize<LocalGmItemEdit>(JsonSerializer.Serialize(batch))!;
+        Check.True(LocalGmMaintenanceRules.Receipt(deleted, command with { ItemEdit = roundTrip }) is not null);
+        Check.Throws<InvalidDataException>(() => LocalGmMaintenanceRules.Receipt(deleted, command with { ItemEdit = delete }));
+        var deleteWeapon = delete with { InstanceId = weapon.InstanceId, TemplateId = 10001, Slot = 9, Count = 1 };
+        var stripped = Plan(deleteWeapon);
+        Check.True(!LocalItemRules.All(stripped.Assets).Any(x => x.InstanceId == weapon.InstanceId));
+        LocalAssetsRules.ValidateGameplayPlan(account, assets, stripped.Character, stripped.Assets);
+        Check.Throws<InvalidDataException>(() => LocalGmMaintenanceRules.Plan(account,
+            LocalItemRules.WithItems(assets, [material, cargo, shared, weapon with { Attributes = weapon.Attributes with { Locked = true } }]),
+            command with { ItemEdit = deleteWeapon }, now));
+        foreach (var invalid in new[] { delete with { Count = 0 }, delete with { Count = 6 },
+            delete with { Revision = "500" }, delete with { Slot = 66 },
+            delete with { Additional = [new(material.InstanceId, 10003, 0, 65, 1)] },
+            batch with { Additional = [batch.Additional[0] with { Count = 6 }] },
+            batch with { Action = "Count" },
+            deleteWeapon with { Count = 2 }, deleteWeapon with { Location = 3 } })
+            Check.Throws<InvalidDataException>(() => Plan(invalid));
         var count = Plan(edit);
         Check.Equal(6u, count.Assets.Items.Single(i => i.InstanceId == material.InstanceId).Count);
         LocalAssetsRules.ValidateGameplayPlan(account, assets, count.Character, count.Assets);

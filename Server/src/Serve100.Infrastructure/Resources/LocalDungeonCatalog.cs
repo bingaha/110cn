@@ -23,6 +23,7 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
         ImmutableDictionary<ushort,SkyBranch> Sky)
     {
         public ImmutableDictionary<uint,LocalDungeonDefinition> PassOrdinary {get;init;}=ImmutableDictionary<uint,LocalDungeonDefinition>.Empty;
+        public ImmutableDictionary<uint,uint> Gold {get;init;}=ImmutableDictionary<uint,uint>.Empty;
         public LocalMainlineDungeonCatalog? Mainline {get;init;}
         public ImmutableArray<AdvancementBranch> Advancement {get;init;}=[];
         public ImmutableArray<DailyTournamentBranch> DailyTournament {get;init;}=[];
@@ -198,6 +199,12 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
     public LocalDungeonDefinition? GetForCharacter(int gate,uint id,LocalCharacter character,uint questHint,ImmutableArray<ushort> eligibleQuests,byte difficulty,uint seed)
         =>GetForCharacter(gate,id,character,questHint,eligibleQuests,difficulty,seed,0);
     public LocalDungeonDefinition? GetForCharacter(int gate,uint id,LocalCharacter character,uint questHint,ImmutableArray<ushort> eligibleQuests,byte difficulty,uint seed,ushort challengeStage)
+    {
+        var selected=SelectForCharacter(gate,id,character,questHint,eligibleQuests,difficulty,seed,challengeStage);
+        return selected is not null && IsClient110 && Current().Gold.TryGetValue(selected.Id,out var factor)
+            ? selected with { GoldRewardFactor=factor } : selected;
+    }
+    private LocalDungeonDefinition? SelectForCharacter(int gate,uint id,LocalCharacter character,uint questHint,ImmutableArray<ushort> eligibleQuests,byte difficulty,uint seed,ushort challengeStage)
     {
         if(gate==LocalGuildDungeonRules.Gate)return challengeStage==0?guildDungeons?.Get(id,character,difficulty,seed):null;
         if(gate==LocalTutorialRules.Gate)return difficulty==0&&challengeStage==0&&LocalTutorialRules.Match(character,tutorials) is {} opening&&opening.Dungeon.Id==id?opening.Dungeon:null;
@@ -615,7 +622,9 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
             mainline=mainline?.BindCinematics(cinematics);
             farming=farming.Select(row=>row with {Dungeon=cinematics.Bind(row.Dungeon)}).ToImmutableArray();
             foreach(uint id in training.Keys.ToArray())training[id]=cinematics.Bind(training[id]);
-            _snapshot=new(result.ToImmutable(),sky){PassOrdinary=ordinary.ToImmutable(),Mainline=mainline,Advancement=advancement,DailyTournament=dailyTournament,Farming=farming,
+            _snapshot=new(result.ToImmutable(),sky){
+                Gold=isClient110?LocalClient110EpicDropCatalog.ReadGold(resources):ImmutableDictionary<uint,uint>.Empty,
+                PassOrdinary=ordinary.ToImmutable(),Mainline=mainline,Advancement=advancement,DailyTournament=dailyTournament,Farming=farming,
                 Training=training.ToImmutable(),Wisdom=wisdom,Client110WisdomGate=client110WisdomGate,StormLane=storm,OperationHope=hope,Ruby=ruby,Abaddon=abaddon,Watcher=watcher.Normal,WatcherStory=watcher.Story,BakalRaid=bakalRaid,LegionPreBakal=legionPreBakal,AdvancedDungeons=advancedDungeons,NightmareCloister=nightmareCloister,GaeBolgF4Phase4=gaeBolgF4Phase4,ArbitratorVariants=arbitratorVariants,Client110NormalDungeons=client110NormalDungeons};return _snapshot;
         }
     }

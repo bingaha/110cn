@@ -19,6 +19,24 @@ namespace Serve100.Tests;
 /// </summary>
 public static partial class Client110AdvancedAndNoblesseTests
 {
+    private static Client110AdvancedBonuses TestBonuses() => new("""
+        [forest]
+        100003392 10348851 1
+        [/forest]
+        [forest]
+        100003393 10348852 1
+        [/forest]
+        [pool]
+        100003312 0 3 10000 1 0 0 0 10344910 1 5 0
+        [/pool]
+        [pool]
+        400001392 2 0 10000 1 0 0 0 10327283 1 7 2
+        [/pool]
+        [pool]
+        100003315 1 1 10000 2 27 4 4 0 1 1 0
+        [/pool]
+        """);
+
     private const int EmbeddedHeaderBytes = 13;
     private static readonly string SampleHash = new('B', 64);
 
@@ -695,22 +713,13 @@ public static partial class Client110AdvancedAndNoblesseTests
                 throw new InvalidOperationException($"All 4 Meister boss coords must remain protected in N2244, missing (4,{i})");
         }
 
-        // 4e. 验证 BuildMeisterClearRewards(clearedBossCount) 真实材料与数量
-        var zeroBossRewards = Client110AdvancedDungeonModule.BuildMeisterClearRewards(0u);
-        if (zeroBossRewards.Length != 3
-            || zeroBossRewards[0] != (10327283u, 120u)
-            || zeroBossRewards[1] != (10327281u, 80u)
-            || zeroBossRewards[2] != (10345004u, 100u))
+        // 专属材料的基数与每个领主的增量由同一份配置提供。
+        var bonus = TestBonuses();
+        foreach (uint bosses in new uint[] { 0, 4 })
         {
-            throw new InvalidOperationException("BuildMeisterClearRewards(0) mismatch");
-        }
-        var fourBossRewards = Client110AdvancedDungeonModule.BuildMeisterClearRewards(4u);
-        if (fourBossRewards.Length != 3
-            || fourBossRewards[0] != (10327283u, 200u)
-            || fourBossRewards[1] != (10327281u, 140u)
-            || fourBossRewards[2] != (10345004u, 100u))
-        {
-            throw new InvalidOperationException("BuildMeisterClearRewards(4) mismatch");
+            var item = bonus.Draw(400001392, 2, false, false, false, bosses, _ => 0, () => 0).Single();
+            Check.Equal(10327283u, item.Id);
+            Check.Equal((ushort)(7 + bosses * 2), item.Count);
         }
 
         // 4f. 2 阶段 (400001392) 通关瞬间已广播 N2181(phase=1, state=5, subState=1)，队长随后点 F12 (C72) 退图回城幂等不重复发 N2181
@@ -732,7 +741,7 @@ public static partial class Client110AdvancedAndNoblesseTests
             throw new InvalidOperationException("Second member C72 exit after already-ended Meister P2 must NOT re-emit N2181(state=5)");
 
         // 队员回到城镇发 C35：机械七战神 2 阶段通关奖励已统一移入官方 4 选 1 真实翻牌 (N35 + C71)，
-        // 绝不再通过后台系统邮件重复发放，且 BuildAdvancedClearCardSpec 包含专属材料 + 保底 105 史诗。
+        // 绝不再通过后台系统邮件重复发放。
         await mate.SendAsync(35, []);
 
         static void AssertNoDuplicateMeisterMail(GameSession s, string who)
@@ -746,19 +755,6 @@ public static partial class Client110AdvancedAndNoblesseTests
 
         AssertNoDuplicateMeisterMail(leadSession, "leader");
         AssertNoDuplicateMeisterMail(mateSession, "member");
-        var meisterCardSpec = Client110AdvancedDungeonModule.BuildAdvancedClearCardSpec(
-            Client110AdvancedDungeonModule.MeisterPhase2DungeonId,
-            difficulty: 2,
-            new Client110AdvancedClearCardContext(UsedEnhancedTicket: false, MeisterClearedBossCount: 4),
-            "test-meister-card",
-            equipmentPool: null);
-        if (!meisterCardSpec.Any(x => x.ItemId == 10327283u && x.Count == 200u)
-            || !meisterCardSpec.Any(x => x.ItemId == 10327281u && x.Count == 140u)
-            || !meisterCardSpec.Any(x => x.ItemId == 10345004u && x.Count == 100u))
-        {
-            throw new InvalidOperationException("Meister P2 clear card spec missing expected materials");
-        }
-
         await lead.SendAsync(35, []);
         await mate.SendAsync(35, []);
         AssertNoDuplicateMeisterMail(leadSession, "leader (idempotent)");
@@ -2626,9 +2622,9 @@ public static partial class Client110AdvancedAndNoblesseTests
     private sealed class FakeMeisterItemTemplates : ILocalItemTemplates
     {
         public LocalItemTemplate? Get(uint template)
-            => template is Client110AdvancedDungeonModule.MeisterGoldenBerylItemId
-                or Client110AdvancedDungeonModule.MeisterHarmoniousCrystalItemId
-                or Client110AdvancedDungeonModule.MeisterMistCoreItemId
+            => template is 10327283u
+                or 10327281u
+                or 10345004u
                 ? new LocalItemTemplate(template, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 10000, 0, 1, ushort.MaxValue, SampleHash)
                 : null;
     }
@@ -3182,21 +3178,14 @@ public static partial class Client110AdvancedAndNoblesseTests
             || BinaryPrimitives.ReadUInt32LittleEndian(mateAbort2325.Body.AsSpan(4, 4)) != 2u)
             throw new InvalidOperationException("2P Twilight C1735 abort must broadcast N2325(5,2) to ALL party members");
 
-        // 3e. 暮色 PVF 奖励对齐校验（三难度黑暗之眼储能器 ×10 / 金绿柱石 / 风暴逆鳞券 / 强化券附加高词条 105 史诗 / gid=27）
+        // 条件池只在对应难度和触发条件满足时结算。
         foreach (int diff in new[] { 0, 1, 2 })
         {
-            var r = Client110AdvancedDungeonModule.BuildNoblesseSemiClearRewards(
-                diff, $"test-dusk:{diff}", usedEnhancedTicket: true, compensateVoltEpic: false);
-            uint de = r.Single(x => x.ItemId == Client110NoblesseCodeModule.DarkEyeBatteryItemId).Count;
-            uint eff = r.Single(x => x.ItemId == Client110NoblesseCodeModule.EfficientDarkEyeBatteryItemId).Count;
-            bool validDe = diff == 0 ? de is 10u or 20u : de is 20u or 30u;
-            bool validEff = diff == 0 ? eff is 10u or 20u : eff is 20u or 30u;
-            if (!validDe || !validEff)
-                throw new InvalidOperationException($"Twilight diff={diff} DarkEye counts out of PVF×10 range: {de}/{eff}");
-            if (!r.Any(x => x.ItemId == Client110NoblesseCodeModule.StormWrathNormalTicketItemId && x.Count == 1u)
-                || !r.Any(x => x.ItemId == Client110NoblesseCodeModule.GoldenBerylItemId && x.Count >= 50u)
-                || !r.Any(x => x.UseEnhancedOptionRule))
-                throw new InvalidOperationException($"Twilight diff={diff} missing PVF clear rewards or enhanced epic bonus");
+            var bonus = TestBonuses();
+            var enhanced = bonus.Draw(100003315, diff, true, false, false, 0, _ => 0, () => 100051162).ToArray();
+            Check.Equal(diff == 1 ? 2 : 0, enhanced.Length);
+            Check.True(enhanced.All(item => item.Id == 100051162 && item.Rule?.ColumnIndex == 4));
+            Check.True(!bonus.Draw(100003315, diff, false, false, false, 0, _ => 0, () => 1).Any());
             var rule = Client110AdvancedDungeonModule.ResolveNoblesseSemiOptionLevelRule(diff, usedEnhancedTicket: false);
             var enhRule = Client110AdvancedDungeonModule.ResolveNoblesseSemiOptionLevelRule(diff, usedEnhancedTicket: true);
             if (rule.GroupId != 27 || rule.ColumnIndex != diff || enhRule.ColumnIndex != 3 + diff)

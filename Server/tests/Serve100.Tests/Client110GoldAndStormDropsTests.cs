@@ -6,10 +6,12 @@ namespace Serve100.Tests;
 
 internal static class Client110GoldAndStormDropsTests
 {
+    private static readonly ImmutableDictionary<uint,uint> Gold = LocalClient110EpicDropCatalog.ParseGold(SyntheticEpicDrops.Text);
     private static readonly string Hash = new('A', 64);
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN special drop configuration controls exact material quantities and rejects invalid rows", ConfiguredMaterials);
         yield return ("110CN normal dungeons (4x), Storm Castle Normal (20x) and Adventure (25x) scale ground and card gold without affecting level 100 or Storm Lane",
             Client110TieredGoldMultiplierAsync);
         yield return ("110CN Storm Castle Normal/Adventure drop exact PVF-displayed materials and pet artifacts without 105 epics or Dark Eye Batteries",
@@ -38,6 +40,7 @@ internal static class Client110GoldAndStormDropsTests
         var def = new LocalDungeonDefinition(dungeonId, 110, 0, 0, 0, room)
         {
             Difficulty = difficulty,
+            GoldRewardFactor = Gold.TryGetValue(dungeonId,out var factor) ? factor : null,
             BasisLevel = 140,
             Rooms = [room],
             HasClient110DropGroups = true,
@@ -69,11 +72,23 @@ internal static class Client110GoldAndStormDropsTests
             StormCastleRareArtifacts: [PetArtifactTemplate(100950226u, 27), PetArtifactTemplate(100960227u, 28)],
             StormCastleUniqueArtifacts: [PetArtifactTemplate(100950236u, 27), PetArtifactTemplate(400970033u, 29)]);
 
+    private static Task ConfiguredMaterials()
+    {
+        var boss = new LocalDungeonMonster(999901u, 140, 3, true);
+        var run = MakeRun(400002192u, 0, new LocalDungeonRoom(0, 0, 400006949u, [boss]));
+        string table = SyntheticEpicDrops.Text.Replace("10000\t10000\t2\t4\t1\t0","10000\t10000\t37\t37\t1\t0");
+        var parsed = LocalClient110EpicDropCatalog.Parse(table, [], [], storm:BuildStormTemplates());
+        var drops = parsed.Roll(run, 402, boss, false);
+        Check.Equal(37u,drops.Single(d=>d.Template?.TemplateId==10343719u).StackCount);
+        Check.Throws<InvalidDataException>(()=>LocalClient110EpicDropCatalog.Parse(table.Replace("37\t37","37\t36"),[],[]));
+        Check.Throws<InvalidDataException>(()=>LocalClient110EpicDropCatalog.Parse(table.Replace("1000\t1500\t7500","1600\t1500\t7500"),[],[]));
+        return Task.CompletedTask;
+    }
+
     private static Task Client110TieredGoldMultiplierAsync()
     {
-        Check.Equal(4u, LocalClient110GoldRewards.NormalGoldMultiplier);
-        Check.Equal(20u, LocalClient110GoldRewards.StormCastleNormalGoldMultiplier);
-        Check.Equal(25u, LocalClient110GoldRewards.StormCastleAdventureGoldMultiplier);
+        Check.Throws<InvalidDataException>(() => LocalClient110EpicDropCatalog.ParseGold("[gold]\n1 2 1 3\n[/gold]"));
+        Check.Throws<InvalidDataException>(() => LocalClient110EpicDropCatalog.ParseGold("[gold]\n1 0\n[/gold]"));
 
         var boss = new LocalDungeonMonster(900001u, 110, 3, true);
         var room = new LocalDungeonRoom(0, 0, 100001u, [boss]);
@@ -89,8 +104,8 @@ internal static class Client110GoldAndStormDropsTests
 
         foreach (var (id, expected) in boosted)
         {
-            Check.True(LocalClient110GoldRewards.Supported(id), $"Expected 110 gold boost for {id}");
-            Check.Equal(expected, LocalClient110GoldRewards.MultiplierFor(id));
+            Check.True(Gold.ContainsKey(id), $"Expected 110 gold boost for {id}");
+            Check.Equal(expected, Gold.GetValueOrDefault(id,1u));
             Check.True(!LocalStormLaneRules.Supported(id), $"110 gold boost must be disjoint from Storm Lane for {id}");
 
             var run = MakeRun(id, 0, room);
@@ -113,8 +128,8 @@ internal static class Client110GoldAndStormDropsTests
 
         foreach (uint id in unaffected)
         {
-            Check.True(!LocalClient110GoldRewards.Supported(id), $"Unexpected 110 gold boost for {id}");
-            Check.Equal(1u, LocalClient110GoldRewards.MultiplierFor(id));
+            Check.True(!Gold.ContainsKey(id), $"Unexpected 110 gold boost for {id}");
+            Check.Equal(1u, Gold.GetValueOrDefault(id,1u));
             var run = MakeRun(id, 0, room);
             var ground = ImmutableArray.Create(new LocalDungeonDropReward(1234u));
             Check.Equal(1234u, LocalClient110GoldRewards.GoldRewards(run, ground)[0].Gold);
@@ -131,7 +146,7 @@ internal static class Client110GoldAndStormDropsTests
         var battery = StackTemplate(LocalClient110EpicDropCatalog.DarkEyeBatteryTemplateId, gift: true);
         var efficient = StackTemplate(LocalClient110EpicDropCatalog.EfficientDarkEyeBatteryTemplateId, gift: true);
         var mistCore = StackTemplate(LocalClient110EpicDropCatalog.MistCoreTemplateId);
-        var catalog = LocalClient110EpicDropCatalog.Parse(
+        var catalog = LocalClient110EpicDropCatalog.Parse(SyntheticEpicDrops.Text,
             [epic], [], null, battery, efficient, null, null, null, mistCore, BuildStormTemplates());
 
         var boss = new LocalDungeonMonster(999901u, 140, 3, true);
@@ -231,7 +246,7 @@ internal static class Client110GoldAndStormDropsTests
             [100003296u] = [wrathEpic],
             [100003297u] = [wrathEpic]
         };
-        var catalog = LocalClient110EpicDropCatalog.Parse(
+        var catalog = LocalClient110EpicDropCatalog.Parse(SyntheticEpicDrops.Text,
             [epic], [], dungeonEpics, battery, efficient, null, null, null, null, BuildStormTemplates());
 
         var boss = new LocalDungeonMonster(999903u, 140, 3, true);
@@ -374,7 +389,7 @@ internal static class Client110GoldAndStormDropsTests
         };
         var baseCard = cardCatalog.Plan(castleRun, 35u, 4);
         var boostedCard = LocalClient110GoldRewards.Apply(castleRun, baseCard)!;
-        Check.True(baseCard.Gold > 0 && boostedCard.Gold == baseCard.Gold * LocalClient110GoldRewards.StormCastleAdventureGoldMultiplier);
+        Check.True(baseCard.Gold > 0 && boostedCard.Gold == baseCard.Gold * Gold[400002193u]);
 
         var castleNmRun = castleRun with
         {
@@ -384,7 +399,7 @@ internal static class Client110GoldAndStormDropsTests
         };
         var baseNmCard = cardCatalog.Plan(castleNmRun, 35u, 4);
         var boostedNmCard = LocalClient110GoldRewards.Apply(castleNmRun, baseNmCard)!;
-        Check.True(baseNmCard.Gold > 0 && boostedNmCard.Gold == baseNmCard.Gold * LocalClient110GoldRewards.StormCastleNormalGoldMultiplier);
+        Check.True(baseNmCard.Gold > 0 && boostedNmCard.Gold == baseNmCard.Gold * Gold[400002192u]);
 
         // 验证真实 PVF 下风暴航路同时产出堇青石 + 时间引导石
         var stormLaneRoom = new LocalDungeonRoom(0, 0, 100000218u, [new(109010261u, 135, 3, true)]);
@@ -506,7 +521,7 @@ internal static class Client110GoldAndStormDropsTests
             Legends: [arbLegend],
             Uniques: [arbUnique]);
 
-        var catalog = LocalClient110EpicDropCatalog.Parse(
+        var catalog = LocalClient110EpicDropCatalog.Parse(SyntheticEpicDrops.Text,
             fixedEpics: [oldFixedArmor],
             customEpics: [arbCustom],
             mistGearTickets: [mistTicket],
@@ -526,7 +541,7 @@ internal static class Client110GoldAndStormDropsTests
         for (uint seed = 1; seed <= 1000; seed++)
         {
             var run = baseRun with { Seed = seed, RunId = Guid.NewGuid() };
-            var plan = LocalArbitratorGaugeRules.PlanPillarOutcome(seed, arbitratorPity: false);
+            var plan = LocalArbitratorGaugeRules.PlanPillarOutcome(seed, false, SyntheticEpicDrops.Pillar);
             var drops = catalog.Roll(run, 402, pillar, false, arbitratorBalancePity: false);
             Check.True(drops.Length <= LocalDungeonDropRules.MaximumDropsPerDeath);
             foreach (var d in drops)
@@ -590,7 +605,7 @@ internal static class Client110GoldAndStormDropsTests
         // 天平蓄满（>=100）：任何 seed 恒为 SSR(6) 且必保底至少 1 件自定义史诗
         for (uint seed = 1; seed <= 50; seed++)
         {
-            Check.Equal((byte)6, LocalArbitratorGaugeRules.HellGrade(seed, arbitratorPity: true));
+            Check.Equal((byte)6, LocalArbitratorGaugeRules.HellGrade(seed, true, SyntheticEpicDrops.Pillar));
             var pityDrops = catalog.Roll(baseRun with { Seed = seed, RunId = Guid.NewGuid() }, 402, pillar, false, arbitratorBalancePity: true);
             Check.Equal(arbCustom.TemplateId, pityDrops[^1].Template?.TemplateId);
             Check.True(pityDrops.Length <= LocalDungeonDropRules.MaximumDropsPerDeath);

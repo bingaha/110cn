@@ -479,6 +479,7 @@ public static class GameplayRoutes
                 routes,
                 clock110,
                 clearRewards: clearRewards110,
+                bonuses: services.GetService<Client110AdvancedBonuses>(),
                 itemTemplates: itemTemplates110,
                 prepareItems: pvf110 is null ? null : ids => _ = pvf110.Prepare(ids),
                 parties: services.GetService<LocalPartyWorld>(),

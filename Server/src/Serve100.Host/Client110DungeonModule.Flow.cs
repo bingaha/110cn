@@ -471,7 +471,7 @@ public static partial class Client110DungeonModule
             if (definition.Id == LocalWisdomRules.Dungeon)
                 await SendNoticeAsync(context, 1774, sequence, LocalDungeonPackets.WisdomPreparedDrop(WisdomHellType(definition)), token);
             else if (definition.Id == LocalDungeonCombatRules.ArbitratorDungeonId)
-                await SendNoticeAsync(context, 1774, sequence, LocalDungeonPackets.WisdomPreparedDrop(ArbitratorHellGrade(outcome.Run.Seed, arbitratorPity)), token);
+                await SendNoticeAsync(context, 1774, sequence, LocalDungeonPackets.WisdomPreparedDrop(ArbitratorHellGrade(outcome.Run.Seed, arbitratorPity, definition.ArbitratorThresholds)), token);
             bool unknownForest = wireRun.Dungeon is 100003392u or 100003393u;
             byte[] n29Body = recipientSlot is { } slot && slot <= (unknownForest ? 5 : 3)
                 ? Client110DungeonPackets.RoomStateSharedN29(wireRun, slot, roomExtension.Span, unknownForest)
@@ -502,7 +502,7 @@ public static partial class Client110DungeonModule
         if (definition.Id == LocalWisdomRules.Dungeon && wireRun.CreateRoom)
             await SendNoticeAsync(context, 1774, sequence, LocalDungeonPackets.WisdomPreparedDrop(WisdomHellType(definition)), token);
         else if (definition.Id == LocalDungeonCombatRules.ArbitratorDungeonId && wireRun.CreateRoom)
-            await SendNoticeAsync(context, 1774, sequence, LocalDungeonPackets.WisdomPreparedDrop(ArbitratorHellGrade(outcome.Run.Seed, LocalArbitratorGaugeRules.IsFull(selected.Gameplay))), token);
+            await SendNoticeAsync(context, 1774, sequence, LocalDungeonPackets.WisdomPreparedDrop(ArbitratorHellGrade(outcome.Run.Seed, LocalArbitratorGaugeRules.IsFull(selected.Gameplay), definition.ArbitratorThresholds)), token);
         bool unknownForest = wireRun.Dungeon is 100003392u or 100003393u;
         byte[] n29Body = recipientSlot is { } slot && slot <= (unknownForest ? 5 : 3)
             ? Client110DungeonPackets.RoomStateSharedN29(wireRun, slot, roomExtension.Span, unknownForest)

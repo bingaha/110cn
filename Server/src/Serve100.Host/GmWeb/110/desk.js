@@ -174,11 +174,12 @@ createApp({
       if(['Weapon','Equipment'].includes(x.kind))out.push(['Craft','修改打造']);
       if(x.kind==='Pet')out.push(['Satiety','调整饱食度']);
       if(out.length||x.firstSlot!=null&&x.lastSlot!=null)out.push(['Move','移动至空格']);
+      if(['Stackable','Equipment','Weapon'].includes(x.kind))out.push(['Delete','删除物品']);
       return out;
     });
     function pick(x){
       picked.value=x;reason.value='';
-      change.value={action:actions.value[0]?.[0]||'',count:x.count,reinforcement:x.reinforcement,forge:x.forge,
+      change.value={action:actions.value[0]?.[0]||'',count:x.count,remove:x.count,reinforcement:x.reinforcement,forge:x.forge,
         amplificationType:x.amplificationType,amplificationValue:x.amplificationValue||1,satiety:x.satiety,destinationSlot:''};
     }
     function itemChange(ch){
@@ -188,6 +189,10 @@ createApp({
         templateId:x.templateId,location:x.location,slot:x.slot,revision:String(d.revision),accountRevision:String(d.accountRevision)};
       let summary='';
       if(c.action==='Count'){edit.count=int(c.count,1,x.stackLimit,'数量');summary='数量 '+x.count+' → '+edit.count}
+      if(c.action==='Delete'){
+        edit.count=int(c.remove,1,x.count,'删除数量');
+        summary=container.value+'第 '+x.slot+' 格，删除 '+edit.count+'（'+x.count+' → '+(x.count-edit.count)+'），无法撤销';
+      }
       if(c.action==='Move'){
         edit.destinationSlot=int(c.destinationSlot,x.firstSlot??0,x.lastSlot??65535,'格位');
         if(edit.destinationSlot===x.slot)throw Error('请选择其他空格位');

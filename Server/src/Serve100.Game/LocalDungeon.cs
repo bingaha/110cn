@@ -52,6 +52,10 @@ public sealed record LocalDungeonRoom(byte X, byte Y, uint MapId, ImmutableArray
 public sealed record LocalDungeonDefinition(uint Id, byte MinimumLevel, byte MazeIndex, byte BossX, byte BossY, LocalDungeonRoom Start)
 {
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public uint? GoldRewardFactor {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public LocalArbitratorGaugeRules.Thresholds? ArbitratorThresholds {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public LocalEvildomChallengeResource? EvildomChallenge {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public LocalOperationHopeQuota? OperationHopeQuota {get;init;}

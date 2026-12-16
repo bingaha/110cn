@@ -5,6 +5,10 @@ using System.Text.Json.Serialization;
 
 namespace Serve100.Game;
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record LocalGmStackRemoval(Guid InstanceId, uint TemplateId,
+    [property: JsonRequired] byte Location, [property: JsonRequired] ushort Slot, uint Count);
+
 // Both revisions are decimal strings on the web boundary to avoid rounding 64-bit values.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record LocalGmItemEdit(Guid InstanceId, uint TemplateId,
@@ -13,15 +17,27 @@ public sealed record LocalGmItemEdit(Guid InstanceId, uint TemplateId,
     uint? Count = null, byte? Reinforcement = null, byte? Forge = null, byte? AmplificationType = null,
     ushort? AmplificationValue = null, ushort? DestinationSlot = null, byte? Satiety = null)
 {
+    // Omit the new field from existing receipt inputs so old operations still replay.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ImmutableArray<LocalGmStackRemoval> Additional { get; init; }
+
     internal void Validate()
     {
         if (InstanceId == Guid.Empty || TemplateId == 0 || !RevisionNumber(Revision) || !RevisionNumber(AccountRevision))
             throw new InvalidDataException("缺少物品实例或资产版本，请刷新角色信息");
         bool noCraft = Reinforcement is null && Forge is null && AmplificationType is null && AmplificationValue is null;
+        if (!Additional.IsDefault)
+        {
+            var seen = new HashSet<Guid> { InstanceId };
+            if (Action != "Delete" || Additional.Length is 0 or > 19 ||
+                Additional.Any(x => x is null || x.InstanceId == Guid.Empty || x.TemplateId == 0 ||
+                    x.Count == 0 || !seen.Add(x.InstanceId)))
+                throw new InvalidDataException("每次最多删除 20 组不同的物品，请检查物品和数量");
+        }
         bool valid = Action switch
         {
             "Move" => noCraft && Count is null && Satiety is null && DestinationSlot.HasValue && DestinationSlot != Slot,
-            "Count" => noCraft && DestinationSlot is null && Satiety is null && Count is > 0,
+            "Count" or "Delete" => noCraft && DestinationSlot is null && Satiety is null && Count is > 0,
             "Satiety" => noCraft && DestinationSlot is null && Count is null && Satiety is <= 100,
             "Craft" => Count is null && DestinationSlot is null && Satiety is null && Reinforcement is <= 31
                 && Forge is <= 8 && AmplificationType is <= 4
@@ -44,6 +60,21 @@ public sealed record LocalGmItemEdit(Guid InstanceId, uint TemplateId,
             || AccountRevision != before.AccountRevision.ToString(CultureInfo.InvariantCulture))
             throw new InvalidDataException("角色或账号资产已变化，请刷新后重新选择物品");
 
+        if (!Additional.IsDefault)
+        {
+            // Build one immutable plan. A rejected row discards every preceding change.
+            var first = (this with { Additional = default }).Apply(account, before, now);
+            var assets = first.Assets;
+            var summaries = new List<string> { first.Summary };
+            foreach (var row in Additional)
+            {
+                var next = new LocalGmItemEdit(row.InstanceId, row.TemplateId, row.Location, row.Slot,
+                    Revision, AccountRevision, "Delete", row.Count).Apply(account, assets, now);
+                assets = next.Assets;
+                summaries.Add(next.Summary);
+            }
+            return (character, assets, string.Join("；", summaries));
+        }
         string label = $"#{TemplateId} {InstanceId:N} 位置 {Location}/{Slot}";
         long at = now.ToUnixTimeSeconds();
         var items = LocalItemRules.All(before);
@@ -64,6 +95,18 @@ public sealed record LocalGmItemEdit(Guid InstanceId, uint TemplateId,
             string change;
             switch (Action)
             {
+                case "Delete" when Count is { } remove:
+                    if (item.Template.Kind != LocalItemKind.Stackable && (remove != 1 || item.Count != 1))
+                        throw new InvalidDataException("每件装备只能按单个实例删除");
+                    if (remove == 0 || remove > item.Count)
+                        throw new InvalidDataException("删除数量必须在 1 和当前堆叠数量之间");
+                    var remaining = item.Count - remove;
+                    var reduced = item with { Count = remaining };
+                    if (remaining > 0) LocalItemRules.Validate(reduced, before);
+                    var after = LocalItemRules.WithItems(before,
+                        remaining == 0 ? items.Remove(item) : items.Replace(item, reduced));
+                    LocalAssetCarryingRules.ValidateTransition(account, before, after, character);
+                    return (character, after, $"{label} 删除 {remove}，数量 {item.Count} → {remaining}");
                 case "Count" when item.Template.Kind == LocalItemKind.Stackable && Count is { } count:
                     if (count == item.Count || count > LocalItemRules.StackCapacity(item.Template))
                         throw new InvalidDataException("数量未变化或超出当前物品堆叠上限");

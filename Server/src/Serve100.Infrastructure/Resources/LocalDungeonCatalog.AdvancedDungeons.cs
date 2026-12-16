@@ -95,6 +95,7 @@ public sealed partial class LocalDungeonCatalog
         int scriptBudget)
     {
         // 解析 etc/hellparty.etc 中均衡仲裁者深渊柱所需怪物组（Phase1 领主 239..242 + Phase2 掉落天平假人 236）。
+        var pillarRates = LocalClient110EpicDropCatalog.ReadPillarThresholds(resources);
         var arbitratorHellGroups = ParseArbitratorHellGroups(monsters, scriptBudget);
         // 解析 etc/freepassitem.etc 中均衡仲裁者与风暴逆鳞（普通）的全量官方通行证与免疲劳/无限制标记。
         var abyssFreePasses = LoadClient110AbyssFreePasses(scriptBudget);
@@ -135,6 +136,8 @@ public sealed partial class LocalDungeonCatalog
                     bound = TryParseAdvancedDungeon(id, dungeons, maps, monsters, objectTypes, scriptBudget, mazeIndex: 0, arbitratorHellGroups, abyssFreePasses);
                     if (bound is not null)
                         bound = BindSpecialGuideDungeon(bound, specialFame);
+                    if (id == ArbitratorDungeonId && bound is not null)
+                        bound = bound with { ArbitratorThresholds = pillarRates };
                     parsedCache[id] = bound;
                 }
 
@@ -158,7 +161,7 @@ public sealed partial class LocalDungeonCatalog
         {
             var variant = TryParseAdvancedDungeon(ArbitratorDungeonId, dungeons, maps, monsters, objectTypes, scriptBudget, mazeIndex: maze, arbitratorHellGroups, abyssFreePasses);
             if (variant is not null)
-                arbitratorBuilder.Add(BindSpecialGuideDungeon(variant, specialFame));
+                arbitratorBuilder.Add(BindSpecialGuideDungeon(variant, specialFame) with { ArbitratorThresholds = pillarRates });
         }
 
         return (byGate.ToImmutable(), gaeBolgF4Phase4, arbitratorBuilder.ToImmutable());

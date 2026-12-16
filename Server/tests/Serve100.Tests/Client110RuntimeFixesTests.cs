@@ -4495,7 +4495,7 @@ public static class Client110RuntimeFixesTests
                     "Phase-2 109016039 must satisfy IsArbitratorDropDummy");
             }
 
-            var epicCatalog = LocalClient110EpicDropCatalog.Parse([epicItemTemplate], []);
+            var epicCatalog = LocalClient110EpicDropCatalog.Parse(SyntheticEpicDrops.Text,[epicItemTemplate], []);
             var maze0 = catalog.GetForCharacter(350, LocalDungeonCombatRules.ArbitratorDungeonId, ch, 0, [], (byte)0, 0u)!;
             var maze0BossRoom = maze0.Rooms.Single(r => r.X == 1 && r.Y == 0);
             var dummyMonster = maze0BossRoom.Monsters.Single(m => m.HellPhase == 2);
@@ -4590,7 +4590,7 @@ public static class Client110RuntimeFixesTests
         Check.Equal("LocalDungeonEntryStarted", (await SendAsync(16, enterBody)).Outcome);
 
         var activeRun = session.Snapshot.Get<LocalDungeonState>()!;
-        byte expectedGrade = Client110DungeonModule.ArbitratorHellGrade(activeRun.Seed);
+        byte expectedGrade = Client110DungeonModule.ArbitratorHellGrade(activeRun.Seed, false, activeRun.Definition?.ArbitratorThresholds);
         Check.True(expectedGrade is 3 or 6, $"Arbitrator hell grade must be 3 (SR) or 6 (SSR), got {expectedGrade}");
 
         var n28 = sent.Single(p => p.Class == 0 && p.Opcode == 28);
@@ -6128,7 +6128,7 @@ public static class Client110RuntimeFixesTests
         string hash = new('E', 64);
         var fixedEpic = new LocalItemTemplate(100352001u, LocalItemKind.Equipment, 9, 64, 13, 1u, 35, 105, 0xFFFF, hash);
         var customEpic = new LocalItemTemplate(100359001u, LocalItemKind.Equipment, 9, 64, 13, 1u, 35, 105, 0xFFFF, hash);
-        var client110Epics = LocalClient110EpicDropCatalog.Parse([fixedEpic], [customEpic]);
+        var client110Epics = LocalClient110EpicDropCatalog.Parse(SyntheticEpicDrops.Text,[fixedEpic], [customEpic]);
 
         var startRoom = new LocalDungeonRoom(0, 0, 100008761u, [], Gates: 1);
         var bossMonsters = ImmutableArray.Create(

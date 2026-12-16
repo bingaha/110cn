@@ -146,8 +146,8 @@ public static partial class Client110DungeonModule
     // 均衡仲裁者 (100003305) 天平光效等级（DNF.exe 0x140861210/0x140861290 实证）：
     // 0 -> R 普通（无基础史诗），3 -> SR 金光（必出 1 件史诗），6 -> SSR 彩光（天平蓄满 / 双黄含自定义 / 单自定义+高价值大奖）。
     // 与 LocalClient110EpicDropCatalog.RollArbitratorPillar 共享 LocalArbitratorGaugeRules.PlanPillarOutcome，保证光效与出货 100% 一致。
-    internal static byte ArbitratorHellGrade(uint seed, bool arbitratorPity = false)
-        => LocalArbitratorGaugeRules.HellGrade(seed, arbitratorPity);
+    internal static byte ArbitratorHellGrade(uint seed, bool arbitratorPity = false, LocalArbitratorGaugeRules.Thresholds? rates = null)
+        => LocalArbitratorGaugeRules.HellGrade(seed, arbitratorPity, rates.GetValueOrDefault());
 
     private static LocalDungeonWireRun BuildEntryWireRun(LocalDungeonState run, LocalCharacter? selected = null)
     {
@@ -181,7 +181,7 @@ public static partial class Client110DungeonModule
             ChallengeStage = definition.ChallengeStage,
             Wisdom = definition.Id == LocalWisdomRules.Dungeon,
             HellType = definition.Id == LocalDungeonCombatRules.ArbitratorDungeonId
-                ? ArbitratorHellGrade(run.Seed, arbitratorPity)
+                ? ArbitratorHellGrade(run.Seed, arbitratorPity, definition.ArbitratorThresholds)
                 : WisdomHellType(definition)
         };
     }

@@ -712,7 +712,7 @@ internal static class Client110SpecialChannelOperationsTests
         var epic = new LocalItemTemplate(100090001u, LocalItemKind.Equipment, 9, 64, 13, 1u, 35, 105, 0xFFFF, Hash);
         var battery = new LocalItemTemplate(LocalClient110EpicDropCatalog.DarkEyeBatteryTemplateId, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 999999u, 0, 1, 0xFFFF, Hash) { PvfGiftItem = true };
         var efficient = new LocalItemTemplate(LocalClient110EpicDropCatalog.EfficientDarkEyeBatteryTemplateId, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 999999u, 0, 1, 0xFFFF, Hash) { PvfGiftItem = true };
-        var catalog = LocalClient110EpicDropCatalog.Parse([epic], [], null, battery, efficient);
+        var catalog = LocalClient110EpicDropCatalog.Parse(SyntheticEpicDrops.Text,[epic], [], null, battery, efficient);
 
         var boss = new LocalDungeonMonster(999999u, 110, 3, true);
         var trash = new LocalDungeonMonster(999998u, 110, 0, true);
@@ -774,7 +774,7 @@ internal static class Client110SpecialChannelOperationsTests
 
         // 5) 均衡仲裁者(100003305)仲裁者的天平蓄满(>=100)时，击破深渊柱子(109016039)在地面额外掉落 1 件自定义史诗
         var customEpic = new LocalItemTemplate(100090002u, LocalItemKind.Equipment, 9, 64, 13, 1u, 35, 105, 0xFFFF, Hash);
-        var arbCatalog = LocalClient110EpicDropCatalog.Parse([epic], [customEpic], null, battery, efficient);
+        var arbCatalog = LocalClient110EpicDropCatalog.Parse(SyntheticEpicDrops.Text,[epic], [customEpic], null, battery, efficient);
         var arbPillar = new LocalDungeonMonster(LocalDungeonCombatRules.ArbitratorDropDummyCode, 110, 3, true) { HellPhase = 2 };
         var arbRun = MakeRun(LocalDungeonCombatRules.ArbitratorDungeonId, 0, disableClear: true);
         var normalArbDrops = arbCatalog.Roll(arbRun, 1, arbPillar, false);
@@ -786,7 +786,7 @@ internal static class Client110SpecialChannelOperationsTests
         var dimMist = new LocalItemTemplate(LocalClient110EpicDropCatalog.DimMistTemplateId, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 999999u, 0, 1, 0xFFFF, Hash) { PvfGiftItem = true };
         var refinedMist = new LocalItemTemplate(LocalClient110EpicDropCatalog.RefinedMistTemplateId, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 999999u, 0, 1, 0xFFFF, Hash) { PvfGiftItem = true };
         var mistCore = new LocalItemTemplate(LocalClient110EpicDropCatalog.MistCoreTemplateId, LocalItemKind.Stackable, 121, 176, ushort.MaxValue, 999999u, 0, 1, 0xFFFF, Hash);
-        var seonCatalog = LocalClient110EpicDropCatalog.Parse([epic], [customEpic], null, battery, efficient, null, dimMist, refinedMist, mistCore);
+        var seonCatalog = LocalClient110EpicDropCatalog.Parse(SyntheticEpicDrops.Text,[epic], [customEpic], null, battery, efficient, null, dimMist, refinedMist, mistCore);
 
         // 6a) 白海普通地下城(100003306..100003311): 领主掉稀薄迷雾(diff0:8..10 / diff2:10..14 / diff4:14..18)，不掉黑暗之眼储能器
         var seonNormal0 = seonCatalog.Roll(MakeRun(100003306u, 0, disableClear: false), 1, boss, false);

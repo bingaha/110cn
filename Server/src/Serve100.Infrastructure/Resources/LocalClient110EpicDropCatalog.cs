@@ -9,18 +9,16 @@ using Serve100.Game;
 namespace Serve100.Infrastructure.Resources;
 
 /// <summary>
-/// 110CN 地下城 105 级史诗装备掉落目录（方案 B：轻度养老约 1.5× 原版体感）。
+/// 110CN 地下城 105 级史诗装备掉落目录（从 PVF 读取数量、概率及天平档位）。
 /// 110 版本中 105/110 史诗装备不再使用传统 [creation rate]，而是由地下城
 /// [difficulty dropitem group list] 及图鉴来源（etc/itemdictionary/customroutingway.etc）驱动。
 /// 启动阶段从真实 110CN PVF 只读提取并缓存合法模板，Roll 阶段纯内存确定性抽取。
 /// </summary>
-public sealed class LocalClient110EpicDropCatalog
+public sealed partial class LocalClient110EpicDropCatalog
 {
-    public const string Policy = "Client110EpicDrops/v9;pvf-105-fixed-and-custom-epics;customroutingway-dungeon-pools;balanced-1.5x;explicit-advanced-boss;clean-pool;no-mistgear-vouchers;dark-eye-battery-x10;seon-dim-mist;storm-castle-pvf-aligned;storm-wrath-pvf-aligned;arbitrator-pvf-groups-20300-20301-3-4-synced-hell-grade";
-    public const decimal RateMultiplier = 1.5m;
+    public const string Policy = "Client110EpicDrops/v10;pvf-special-drop-table";
     public const uint DarkEyeBatteryTemplateId = 10333178u;          // 黑暗之眼储能器
     public const uint EfficientDarkEyeBatteryTemplateId = 10333179u; // 高效黑暗之眼储能器（账号绑定）
-    public const uint DarkEyeBatteryMultiplier = 10u;                // 110 原版数量 ×10
     public const uint DimMistTemplateId = 10344910u;                 // 稀薄迷雾（无法交易）
     public const uint RefinedMistTemplateId = 10344911u;             // 精制迷雾（账号绑定）
     public const uint MistCoreTemplateId = 10345004u;                // 雾核
@@ -48,45 +46,7 @@ public sealed class LocalClient110EpicDropCatalog
     private const int ArbitratorEpicGroupId = 20300;
     private const int ArbitratorLegendGroupId = 4;
     private const int ArbitratorUniqueGroupId = 3;
-    private const uint StormCastleTrashFragmentPer10000 = 2000;
-    private const uint StormCastleAdventureRareArtifactPer10000 = 2500;
-    private const uint StormCastleAdventureUniqueArtifactPer10000 = 800;
-
-    // 均衡仲裁者 (100003305) 方案 A（轻度养老 1.5× 体感，严格对齐 PVF GROUP 20300/20301/4/3）：
-    private const uint ArbitratorCustomEpicSharePer10000 = 8500;
-    private const uint ArbitratorMistCorePer10000 = 5000;
-    private const uint ArbitratorCondensedMistCorePer10000 = 2500;
-    private const uint ArbitratorGoldenBerylPer10000 = 4000;
-    private const uint ArbitratorWarpedCubeNormalPer10000 = 1200;
-    private const uint ArbitratorWarpedCubePityPer10000 = 3500;
-    private const uint ArbitratorMutatedCubeNormalPer10000 = 400;
-    private const uint ArbitratorMutatedCubePityPer10000 = 1200;
-    private const uint ArbitratorClearCrystalNormalPer10000 = 300;
-    private const uint ArbitratorClearCrystalPityPer10000 = 1000;
-    private const uint ArbitratorMistCoreBox400Per10000 = 150;
-    private const uint ArbitratorWhiteSeaCardBookPer10000 = 150;
-    private const uint ArbitratorLegendPer10000 = 400;
-    private const uint ArbitratorUniquePer10000 = 300;
-    private const uint ArbitratorMistTicketNormalPer10000 = 300;
-    private const uint ArbitratorMistTicketPityPer10000 = 1500;
-
     private const uint ProbabilityDenominator = 10_000;
-
-    // 方案 B（轻度养老约 1.5× 原版体感，万分比，按 difficulty 0..4：普通/冒险/勇士/王者/噩梦或英豪）：
-    // - 110 白图 / 风暴幽城：英豪领主 45%、绿名 8%、小怪 0.5%，整图期望 ~0.8~1.0 件/把
-    private static readonly uint[] BossEpicPer10000 = [1500, 2200, 3000, 3800, 4500];
-    private static readonly uint[] EliteEpicPer10000 = [250, 350, 500, 650, 800];
-    private static readonly uint[] NormalEpicPer10000 = [15, 20, 30, 40, 50];
-    // - 均衡仲裁者（100003305 深渊柱子）：由 LocalArbitratorGaugeRules.PlanPillarOutcome 统一驱动（75% 出史诗、10% 双黄，与 N1774 光效一致）
-    // - 风暴逆鳞（普通）：领主 75% 出 1 件（加沿途绿名/小怪整图期望 ~0.9 件/把）
-    private const uint StormWrathBossPer10000 = 7500;
-    // - 周常高级地下城（机械七战神/毁坏的寂静城/贵族机要含暮色/白云溪谷/索利达里斯）：领主保底 1 件 + 35% 第 2 件
-    private const uint WeeklyAdvancedBossPer10000 = 13500;
-    // - 贵族机要：暮色 (100003315) 中路 4 名领主（博尔特MX-3 / 破坏之国王 / 狂人锐珂 / 路巴特·多斯塔）分难度 105 史诗爆率（万分比）
-    private static readonly uint[] NoblesseSemiLordEpicPer10000 = [3500, 4500, 5500, 5500, 5500];
-    // 命中史诗时，自定义史诗占比（万分比，随难度 0..4 递增）
-    private static readonly uint[] CustomEpicSharePer10000 = [1200, 1600, 2000, 2500, 3000];
-    private const uint DungeonSpecificSharePer10000 = 6000;
 
     private static bool IsNoblesseSemiLord(uint dungeonId, uint monsterCode)
         => dungeonId == 100003315u && monsterCode is 109015863u or 109015852u or 109015854u or 109015861u;
@@ -176,8 +136,6 @@ public sealed class LocalClient110EpicDropCatalog
     private readonly ImmutableArray<LocalItemTemplate> _fixedEpics;
     private readonly ImmutableArray<LocalItemTemplate> _customEpics;
     private readonly ImmutableDictionary<uint, ImmutableArray<LocalItemTemplate>> _dungeonEpics;
-    private readonly LocalItemTemplate? _darkEyeBattery;
-    private readonly LocalItemTemplate? _efficientDarkEyeBattery;
     private readonly LocalItemTemplate? _dimMist;
     private readonly LocalItemTemplate? _refinedMist;
     private readonly LocalItemTemplate? _mistCore;
@@ -212,14 +170,13 @@ public sealed class LocalClient110EpicDropCatalog
         LocalItemTemplate? mistCore,
         ImmutableArray<LocalItemTemplate> mistGearTickets,
         StormDropTemplates storm,
-        ArbitratorDropTemplates arbitrator)
+        ArbitratorDropTemplates arbitrator, DropSettings settings)
     {
         Hash = hash;
         _fixedEpics = fixedEpics;
         _customEpics = customEpics;
         _dungeonEpics = dungeonEpics;
-        _darkEyeBattery = darkEyeBattery;
-        _efficientDarkEyeBattery = efficientDarkEyeBattery;
+        _settings = settings;
         _dimMist = dimMist;
         _refinedMist = refinedMist;
         _mistCore = mistCore;
@@ -231,6 +188,7 @@ public sealed class LocalClient110EpicDropCatalog
     public static LocalClient110EpicDropCatalog Prepare(PvfResourceProvider resources, LocalPvfItemTemplates items,
         CancellationToken cancellationToken = default)
     {
+        var settings = DropSettings.Parse(resources.ReadText(RulesPath, 128 * 1024));
         var cached = resources.Cached("client110-epic-drop-pool", "v5", () => ScanPvfPool(resources, cancellationToken));
         var mistTicketIds = Enumerable.Range(0, (int)(MistGearTicketEndId - MistGearTicketStartId + 1))
             .Select(offset => MistGearTicketStartId + (uint)offset);
@@ -269,12 +227,14 @@ public sealed class LocalClient110EpicDropCatalog
             .Concat(stormMaterialIds)
             .Concat(arbitratorMaterialIds)
             .Concat(mistTicketIds)
+            .Concat(settings.MaterialIds)
             .Distinct()
             .Order()
             .ToArray();
         if (needed.Length > 0)
             items.Prepare(needed);
 
+        settings.Bind(items.Get, strict:true);
         var fixedTemplates = ResolveValidTemplates(cached.FixedIds, items);
         var customTemplates = ResolveValidTemplates(cached.CustomIds, items);
         var dungeonTemplates = ImmutableDictionary.CreateBuilder<uint, ImmutableArray<LocalItemTemplate>>();
@@ -319,10 +279,11 @@ public sealed class LocalClient110EpicDropCatalog
             Legends: ResolveValidArbitratorBonusEquipment(cached.ArbitratorLegendIds, items),
             Uniques: ResolveValidArbitratorBonusEquipment(cached.ArbitratorUniqueIds, items));
         return Create(fixedTemplates, customTemplates, dungeonTemplates.ToImmutable(),
-            darkEye, efficientDarkEye, dimMist, refinedMist, mistCore, mistTickets, storm, arbitrator);
+            darkEye, efficientDarkEye, dimMist, refinedMist, mistCore, mistTickets, storm, arbitrator, settings);
     }
 
     public static LocalClient110EpicDropCatalog Parse(
+        string dropRules,
         IEnumerable<LocalItemTemplate> fixedEpics,
         IEnumerable<LocalItemTemplate> customEpics,
         IReadOnlyDictionary<uint, ImmutableArray<LocalItemTemplate>>? dungeonEpics = null,
@@ -377,6 +338,15 @@ public sealed class LocalClient110EpicDropCatalog
                 WeaponEpics: NormalizeEquipmentTemplates(arbitrator.WeaponEpics, IsSupportedEpic),
                 Legends: NormalizeEquipmentTemplates(arbitrator.Legends, IsSupportedArbitratorBonusEquipment),
                 Uniques: NormalizeEquipmentTemplates(arbitrator.Uniques, IsSupportedArbitratorBonusEquipment));
+        var settings = DropSettings.Parse(dropRules);
+        LocalItemTemplate?[] materials = [
+            darkEyeBattery,efficientDarkEyeBattery,dimMist,refinedMist,mistCore,
+            storm?.DimensionalStormFragment,storm?.Beryl,storm?.HarmoniousCrystal,storm?.GoldenBeryl,
+            storm?.UntradableGoldenBeryl,storm?.CondensedBeryl,storm?.ShiningHarmoniousCrystal,storm?.CondensedMistCore,
+            storm?.FlawlessMistCore,arbitrator?.WarpedDimensionCube,arbitrator?.MutatedDimensionCube,
+            arbitrator?.ClearMistCrystal1Lock,arbitrator?.MistCoreBox400,arbitrator?.WhiteSeaLegendCardBook
+        ];
+        settings.Bind(id=>materials.FirstOrDefault(t=>t?.TemplateId==id), strict:false);
         return Create(fixedArr, customArr, dungeonMap.ToImmutable(),
             ResolveSupportedMaterial(darkEyeBattery),
             ResolveSupportedMaterial(efficientDarkEyeBattery),
@@ -385,7 +355,7 @@ public sealed class LocalClient110EpicDropCatalog
             ResolveSupportedMaterial(mistCore),
             mistArr,
             normalizedStorm,
-            normalizedArbitrator);
+            normalizedArbitrator, settings);
     }
 
     public ImmutableArray<LocalDungeonDropReward> Roll(
@@ -429,17 +399,9 @@ public sealed class LocalClient110EpicDropCatalog
         bool isStormWrathBoss = isBoss && LocalDungeonCatalog.IsStormWrathDungeon(definition.Id);
 
         var random = new LocalDungeonDropCatalog.StableDraw(run.Seed, run.RunId, actor, monster, Hash);
-        uint effectiveChance = isAdvancedBoss
-            ? WeeklyAdvancedBossPer10000
-            : isNoblesseSemiLord
-                ? NoblesseSemiLordEpicPer10000[difficulty]
-                : isStormWrathBoss
-                    ? StormWrathBossPer10000
-                    : isBoss
-                        ? BossEpicPer10000[difficulty]
-                        : isElite
-                            ? EliteEpicPer10000[difficulty]
-                            : NormalEpicPer10000[difficulty];
+        string rate = isAdvancedBoss ? "advanced" : isNoblesseSemiLord ? "twilight" :
+            isStormWrathBoss ? "wrath" : isBoss ? "boss" : isElite ? "elite" : "normal";
+        uint effectiveChance = _settings.Rate(rate,difficulty);
 
         int guaranteed = (int)(effectiveChance / ProbabilityDenominator);
         uint remainder = effectiveChance % ProbabilityDenominator;
@@ -468,20 +430,24 @@ public sealed class LocalClient110EpicDropCatalog
 
         if (isBoss)
         {
-            AppendDarkEyeBatteryDrops(rewards, definition, difficulty, isAdvancedBoss, random);
-            if (LocalDungeonCatalog.IsStormWrathDungeon(definition.Id))
-                AppendStormWrathMaterialDrops(rewards, definition, random);
+            string? scene = definition.Id switch
+            {
+                400001561u or 400001392u or 100002627u => "advanced",
+                100003305u or 100003395u => "abyss",
+                _ when isStormWrathBoss => "wrath",
+                _ when IsSeonAdvancedDungeon(definition.Id) => "seon_boss",
+                _ when IsSeonNormalDungeon(definition.Id) => "seon",
+                _ when !isAdvancedBoss => "normal",
+                _ => null
+            };
+            if(scene!=null) _settings.Roll(scene,difficulty,random,rewards);
+            _settings.Roll(definition.Id.ToString(CultureInfo.InvariantCulture),difficulty,random,rewards);
         }
 
-        if (isBoss || isElite)
-            AppendSeonMistDrops(rewards, definition, difficulty, isBoss, isElite, false, random);
-
-        // 神界高级本/军团小百变（55 张星辰百变装备兑换券 490033220..490033274）自然掉落：
-        // - 白云溪谷(100003312) / 索利达里斯(100003318) / 幽暗岛(100003380..100003434) 领主：5%
         if (!_mistGearTickets.IsEmpty
             && isBoss
             && definition.Id is 100003312u or 100003318u or (>= 100003380u and <= 100003434u)
-            && random.Next(ProbabilityDenominator) < 500u)
+            && random.Next(ProbabilityDenominator) < _settings.Rate("ticket"))
         {
             var ticket = _mistGearTickets[checked((int)random.Next((ulong)_mistGearTickets.Length))];
             rewards.Add(new LocalDungeonDropReward(0, ticket) { StackCount = 1, PvfDungeonReward = true });
@@ -490,15 +456,7 @@ public sealed class LocalClient110EpicDropCatalog
         return rewards.Count == 0 ? [] : rewards.ToImmutable();
     }
 
-    /// <summary>
-    /// 均衡仲裁者（100003305）天平柱子专属掉落（方案 A 轻度养老 1.5× 体感，严格对齐 PVF GROUP 20300 / 20301 / 4 / 3 与 N1774 光效）：
-    /// - 史诗（GROUP 20300）：85% 5大系列自定义史诗 + 15% 105制式/CP武器，不混入旧105固定防具/首饰；
-    ///   光效 R(0)=无基础史诗(25%)、SR(3)=必1史诗(60%)、SSR(6)=双黄含自定义(10%)或单自定义+高价值大奖(5%)或天平蓄满(100%)；
-    /// - 材料/晶体/礼盒（GROUP 20301）：必掉稀薄迷雾(6..9)；概率出雾核(6..12)、浓缩雾核(4..8)、金绿柱石(5..10)、
-    ///   扭曲/变异次元晶体、清澈的迷雾晶体(1锁定)、雾核礼盒(400个)、白海传说卡片册；
-    /// - 副产装备：GROUP 4 领域之主105自定义传说(4%)、GROUP 3 深邃深渊之鳞100神器换装(3%)、小百变兑换券(普通3%/满天平15%)；
-    /// - 天平蓄满(>=100)：额外必掉 1 件自定义史诗（末尾追加），且词条等级升格至 70~75 级。
-    /// </summary>
+    /// <summary>天平柱子装备沿用 PVF 组 20300、4、3，档位、数量和材料读取 drop.etc。</summary>
     private ImmutableArray<LocalDungeonDropReward> RollArbitratorPillar(
         LocalDungeonState run,
         ushort actor,
@@ -523,7 +481,7 @@ public sealed class LocalClient110EpicDropCatalog
             ? new LocalDungeonDropCatalog.StableDraw(run.Seed, run.RunId, actor, monster, generation.Hash)
             : null;
 
-        var plan = LocalArbitratorGaugeRules.PlanPillarOutcome(run.Seed, arbitratorBalancePity);
+        var plan = LocalArbitratorGaugeRules.PlanPillarOutcome(run.Seed, arbitratorBalancePity, _settings.Pillar);
         var rewards = ImmutableArray.CreateBuilder<LocalDungeonDropReward>(12);
 
         // 1) 基础史诗（严格遵循 plan.BaseEpicCount：R=0 / SR=1 / SSR=1..2）
@@ -531,7 +489,7 @@ public sealed class LocalClient110EpicDropCatalog
         {
             bool forceCustom = i == 0 && (plan.BaseEpicCount >= 2 || plan.GuaranteedSsrBonus);
             bool pickCustom = !customPool.IsEmpty
-                && (forceCustom || weaponPool.IsEmpty || random.Next(ProbabilityDenominator) < ArbitratorCustomEpicSharePer10000);
+                && (forceCustom || weaponPool.IsEmpty || random.Next(ProbabilityDenominator) < _settings.Rate("pillar_custom"));
             var pool = pickCustom ? customPool : weaponPool;
             if (pool.IsEmpty)
                 continue;
@@ -539,60 +497,23 @@ public sealed class LocalClient110EpicDropCatalog
             rewards.Add(CreateEquipmentDrop(template, generation, initialDurability, qualityRandom, random));
         }
 
-        // 2) PVF GROUP 20301 常规材料与洗练晶体/礼盒/卡册
-        if (_dimMist is not null)
-            AddMaterialReward(rewards, _dimMist, RollRange(random, 6u, 9u));
-        if (_mistCore is not null && random.Next(ProbabilityDenominator) < ArbitratorMistCorePer10000)
-            AddMaterialReward(rewards, _mistCore, RollRange(random, 6u, 12u));
-        if (_storm.CondensedMistCore is not null && random.Next(ProbabilityDenominator) < ArbitratorCondensedMistCorePer10000)
-            AddMaterialReward(rewards, _storm.CondensedMistCore, RollRange(random, 4u, 8u));
-        if (_storm.GoldenBeryl is not null && random.Next(ProbabilityDenominator) < ArbitratorGoldenBerylPer10000)
-            AddMaterialReward(rewards, _storm.GoldenBeryl, RollRange(random, 5u, 10u));
-
-        if (_arbitrator.WarpedDimensionCube is not null
-            && random.Next(ProbabilityDenominator) < (arbitratorBalancePity ? ArbitratorWarpedCubePityPer10000 : ArbitratorWarpedCubeNormalPer10000))
-        {
-            AddMaterialReward(rewards, _arbitrator.WarpedDimensionCube, 1u);
-        }
-        if (_arbitrator.MutatedDimensionCube is not null
-            && random.Next(ProbabilityDenominator) < (arbitratorBalancePity ? ArbitratorMutatedCubePityPer10000 : ArbitratorMutatedCubeNormalPer10000))
-        {
-            AddMaterialReward(rewards, _arbitrator.MutatedDimensionCube, 1u);
-        }
-
-        bool rolledHighValueBonus = false;
-        if (_arbitrator.ClearMistCrystal1Lock is not null
-            && random.Next(ProbabilityDenominator) < (arbitratorBalancePity ? ArbitratorClearCrystalPityPer10000 : ArbitratorClearCrystalNormalPer10000))
-        {
-            AddMaterialReward(rewards, _arbitrator.ClearMistCrystal1Lock, 1u);
-            rolledHighValueBonus = true;
-        }
-        if (_arbitrator.MistCoreBox400 is not null && random.Next(ProbabilityDenominator) < ArbitratorMistCoreBox400Per10000)
-        {
-            AddMaterialReward(rewards, _arbitrator.MistCoreBox400, 1u);
-            rolledHighValueBonus = true;
-        }
-        if (_arbitrator.WhiteSeaLegendCardBook is not null && random.Next(ProbabilityDenominator) < ArbitratorWhiteSeaCardBookPer10000)
-        {
-            AddMaterialReward(rewards, _arbitrator.WhiteSeaLegendCardBook, 1u);
-            rolledHighValueBonus = true;
-        }
+        int difficulty = Math.Clamp((int)run.Definition!.Difficulty,0,4);
+        bool rolledHighValueBonus = _settings.Roll("pillar",difficulty,random,rewards,arbitratorBalancePity);
 
         // 3) PVF GROUP 4（领域之主105自定义传说）与 GROUP 3（深邃深渊之鳞100神器换装）
-        if (!_arbitrator.Legends.IsEmpty && random.Next(ProbabilityDenominator) < ArbitratorLegendPer10000)
+        if (!_arbitrator.Legends.IsEmpty && random.Next(ProbabilityDenominator) < _settings.Rate("pillar_legend"))
         {
             var legend = _arbitrator.Legends[checked((int)random.Next((ulong)_arbitrator.Legends.Length))];
             rewards.Add(CreateEquipmentDrop(legend, generation, initialDurability, qualityRandom, random));
         }
-        if (!_arbitrator.Uniques.IsEmpty && random.Next(ProbabilityDenominator) < ArbitratorUniquePer10000)
+        if (!_arbitrator.Uniques.IsEmpty && random.Next(ProbabilityDenominator) < _settings.Rate("pillar_unique"))
         {
             var unique = _arbitrator.Uniques[checked((int)random.Next((ulong)_arbitrator.Uniques.Length))];
             rewards.Add(CreateEquipmentDrop(unique, generation, initialDurability, qualityRandom, random));
         }
 
-        // 4) 小百变兑换券（55 张 490033220..490033274）：普通 3%，满天平 15%
         if (!_mistGearTickets.IsEmpty
-            && random.Next(ProbabilityDenominator) < (arbitratorBalancePity ? ArbitratorMistTicketPityPer10000 : ArbitratorMistTicketNormalPer10000))
+            && random.Next(ProbabilityDenominator) < _settings.Rate("pillar_ticket", arbitratorBalancePity ? 1 : 0))
         {
             var ticket = _mistGearTickets[checked((int)random.Next((ulong)_mistGearTickets.Length))];
             AddMaterialReward(rewards, ticket, 1u);
@@ -602,18 +523,14 @@ public sealed class LocalClient110EpicDropCatalog
         // 5) 普通局 SSR 彩光单黄保底：确保至少命中 1 份高价值大奖（锁1晶体/400雾核礼盒/白海传说卡册/小百变）
         if (plan.GuaranteedSsrBonus && !rolledHighValueBonus)
         {
-            var ssrBonusPool = new List<LocalItemTemplate>(4);
-            if (_arbitrator.ClearMistCrystal1Lock is not null) ssrBonusPool.Add(_arbitrator.ClearMistCrystal1Lock);
-            if (_arbitrator.MistCoreBox400 is not null) ssrBonusPool.Add(_arbitrator.MistCoreBox400);
-            if (_arbitrator.WhiteSeaLegendCardBook is not null) ssrBonusPool.Add(_arbitrator.WhiteSeaLegendCardBook);
+            var ssrBonusPool = _settings.BonusPool(difficulty);
             if (!_mistGearTickets.IsEmpty)
                 ssrBonusPool.Add(_mistGearTickets[checked((int)random.Next((ulong)_mistGearTickets.Length))]);
             if (ssrBonusPool.Count > 0)
                 AddMaterialReward(rewards, ssrBonusPool[checked((int)random.Next((ulong)ssrBonusPool.Count))], 1u);
         }
 
-        // 6) 仲裁者的天平蓄满（>=100）保底额外掉落 1 件自定义史诗（放末尾，确保与现有保底断言一致）
-        if (arbitratorBalancePity)
+        for(int n=0; arbitratorBalancePity && n<_settings.Rate("pillar_pity_count"); n++)
         {
             var pityPool = !customPool.IsEmpty ? customPool : weaponPool;
             if (!pityPool.IsEmpty)
@@ -642,160 +559,6 @@ public sealed class LocalClient110EpicDropCatalog
         return new LocalDungeonDropReward(0, template, quality, durability);
     }
 
-    private void AppendDarkEyeBatteryDrops(
-        ImmutableArray<LocalDungeonDropReward>.Builder rewards,
-        LocalDungeonDefinition definition,
-        int difficulty,
-        bool isAdvancedBoss,
-        LocalDungeonDropCatalog.StableDraw random)
-    {
-        if (_darkEyeBattery is null && _efficientDarkEyeBattery is null)
-            return;
-
-        uint baseMin = 0, baseMax = 0, effMin = 0, effMax = 0;
-        if (definition.Id is 400001561u or 400001392u or 100002627u)
-        {
-            // 机械七战神实验室 / 毁坏的寂静城：普通/冒险 3~4 + 3~4，勇士 4~5 + 4~5（×10）
-            // （注：原版贵族机要 400001978 与暮色 100003315 的黑暗之眼储能器由各自模块严格按 PVF 结算包 ×10 精准发放，不在此重复掉落）
-            bool heroOrAbove = difficulty >= 2;
-            baseMin = heroOrAbove ? 4u : 3u;
-            baseMax = heroOrAbove ? 5u : 4u;
-            effMin = baseMin;
-            effMax = baseMax;
-        }
-        else if (LocalDungeonCatalog.IsStormWrathDungeon(definition.Id))
-        {
-            // 风暴逆鳞（普通）：领主 2~3 + 2~3（×10）
-            baseMin = 2u; baseMax = 3u;
-            effMin = 2u; effMax = 3u;
-        }
-        else if (!isAdvancedBoss
-            && !IsSeonNormalDungeon(definition.Id) && !LocalDungeonCatalog.IsStormCastleDungeon(definition.Id)
-            && definition.Id is not (100003305u or 100003395u or 100003312u or 100003318u))
-        {
-            // 110 级普通地下城（非神界白图）：普通/冒险 1，勇士及以上 1~2（×10）
-            baseMin = 1u;
-            baseMax = difficulty >= 2 ? 2u : 1u;
-        }
-
-        if (baseMax > 0 && _darkEyeBattery is not null)
-        {
-            uint count = RollRange(random, baseMin, baseMax) * DarkEyeBatteryMultiplier;
-            rewards.Add(new LocalDungeonDropReward(0, _darkEyeBattery) { StackCount = Math.Min(count, _darkEyeBattery.StackLimit), PvfDungeonReward = true });
-        }
-        if (effMax > 0 && _efficientDarkEyeBattery is not null)
-        {
-            uint count = RollRange(random, effMin, effMax) * DarkEyeBatteryMultiplier;
-            rewards.Add(new LocalDungeonDropReward(0, _efficientDarkEyeBattery) { StackCount = Math.Min(count, _efficientDarkEyeBattery.StackLimit), PvfDungeonReward = true });
-        }
-    }
-
-    /// <summary>
-    /// 神界「稀薄迷雾 (10344910) / 精制迷雾 (10344911) / 雾核 (10345004)」掉落（对照 110CN PVF 官方产出）：
-    /// - 白海地区 6 张普通地下城（100003306..100003311）领主：普通/冒险 8~10、勇士/王者 10~14、噩梦 14~18 稀薄迷雾；
-    /// - 白海高级地下城（白云溪谷 100003312 / 索利达里斯 100003318）：
-    ///   精英怪：普通 4~5 + 1~2、冒险 8~9 + 1~2、勇士及以上 10~13 + 1~2（稀薄+精制）；
-    ///   领主（含通关翻牌合并落地）：普通 38~40 + 4~6、冒险 79~81 + 10~12 (+ 雾核 30~50)、勇士及以上 118~121 + 16~18 (+ 雾核 30~50)；
-    /// - 均衡仲裁者（100003305 / 100003395）深渊柱子：6~9 个稀薄迷雾（原版 4~6 × 1.5）。
-    /// </summary>
-    private void AppendSeonMistDrops(
-        ImmutableArray<LocalDungeonDropReward>.Builder rewards,
-        LocalDungeonDefinition definition,
-        int difficulty,
-        bool isBoss,
-        bool isElite,
-        bool isArbitratorPillar,
-        LocalDungeonDropCatalog.StableDraw random)
-    {
-        if (_dimMist is null && _refinedMist is null && _mistCore is null)
-            return;
-
-        uint dimMin = 0, dimMax = 0;
-        uint refMin = 0, refMax = 0;
-        uint coreMin = 0, coreMax = 0;
-
-        if (isArbitratorPillar || (isBoss && definition.Id is 100003305u or 100003395u))
-        {
-            dimMin = 6u;
-            dimMax = 9u;
-        }
-        else if (IsSeonAdvancedDungeon(definition.Id))
-        {
-            if (isBoss)
-            {
-                if (difficulty == 0)
-                {
-                    dimMin = 38u; dimMax = 40u;
-                    refMin = 4u; refMax = 6u;
-                }
-                else if (difficulty == 1)
-                {
-                    dimMin = 79u; dimMax = 81u;
-                    refMin = 10u; refMax = 12u;
-                    coreMin = 30u; coreMax = 50u;
-                }
-                else
-                {
-                    dimMin = 118u; dimMax = 121u;
-                    refMin = 16u; refMax = 18u;
-                    coreMin = 30u; coreMax = 50u;
-                }
-            }
-            else if (isElite)
-            {
-                if (difficulty == 0)
-                {
-                    dimMin = 4u; dimMax = 5u;
-                }
-                else if (difficulty == 1)
-                {
-                    dimMin = 8u; dimMax = 9u;
-                }
-                else
-                {
-                    dimMin = 10u; dimMax = 13u;
-                }
-                refMin = 1u; refMax = 2u;
-            }
-        }
-        else if (isBoss && IsSeonNormalDungeon(definition.Id))
-        {
-            if (difficulty <= 1)
-            {
-                dimMin = 8u; dimMax = 10u;
-            }
-            else if (difficulty <= 3)
-            {
-                dimMin = 10u; dimMax = 14u;
-            }
-            else
-            {
-                dimMin = 14u; dimMax = 18u;
-            }
-        }
-
-        if (dimMax > 0 && _dimMist is not null)
-        {
-            uint count = RollRange(random, dimMin, dimMax);
-            rewards.Add(new LocalDungeonDropReward(0, _dimMist) { StackCount = Math.Min(count, _dimMist.StackLimit), PvfDungeonReward = true });
-        }
-        if (refMax > 0 && _refinedMist is not null)
-        {
-            uint count = RollRange(random, refMin, refMax);
-            rewards.Add(new LocalDungeonDropReward(0, _refinedMist) { StackCount = Math.Min(count, _refinedMist.StackLimit), PvfDungeonReward = true });
-        }
-        if (coreMax > 0 && _mistCore is not null)
-        {
-            uint count = RollRange(random, coreMin, coreMax);
-            rewards.Add(new LocalDungeonDropReward(0, _mistCore) { StackCount = Math.Min(count, _mistCore.StackLimit), PvfDungeonReward = true });
-        }
-    }
-
-    /// <summary>
-    /// 风暴幽城（400002192 普通 / 400002193 冒险）严格对齐 PVF 进图显示物品：
-    /// - 普通 (400002192)：次元风暴碎片 (10343719)、炉岩核 (10327281)、协调结晶体 (10327282)、金绿柱石 (10327283/10334795)、无瑕的雾核 (10345006)、雾核 (10345004)；
-    /// - 冒险 (400002193)：次元风暴碎片 (10343719)、浓缩炉岩核 (10327284)、闪耀的协调结晶体 (10327285)、金绿柱石 (10327283/10334795)、浓缩雾核 (10345005)、雾核 (10345004) + PVF Group 10047/10045 稀有/神器宠物装备。
-    /// </summary>
     private ImmutableArray<LocalDungeonDropReward> RollStormCastle(
         LocalDungeonState run,
         ushort actor,
@@ -807,30 +570,12 @@ public sealed class LocalClient110EpicDropCatalog
         bool isBoss = monster.Type == 3;
         bool isAdventure = definition.Id == 400002193u;
 
-        if (!isBoss)
+        _settings.Roll(isBoss ? definition.Id.ToString(CultureInfo.InvariantCulture) : "castle_trash",
+            Math.Clamp((int)definition.Difficulty,0,4), random, rewards);
+        if (isAdventure && isBoss)
         {
-            if (_storm.DimensionalStormFragment is not null && random.Next(ProbabilityDenominator) < StormCastleTrashFragmentPer10000)
-                AddMaterialReward(rewards, _storm.DimensionalStormFragment, 1u);
-            return rewards.Count == 0 ? [] : rewards.ToImmutable();
-        }
-
-        if (_storm.DimensionalStormFragment is not null)
-            AddMaterialReward(rewards, _storm.DimensionalStormFragment, RollRange(random, 2u, 4u));
-
-        if (isAdventure)
-        {
-            if (_storm.CondensedBeryl is not null)
-                AddMaterialReward(rewards, _storm.CondensedBeryl, RollRange(random, 7u, 13u));
-            if (_storm.ShiningHarmoniousCrystal is not null)
-                AddMaterialReward(rewards, _storm.ShiningHarmoniousCrystal, RollRange(random, 7u, 13u));
-            AddGoldenBerylReward(rewards, random, 1u, 2u);
-            if (_storm.CondensedMistCore is not null)
-                AddMaterialReward(rewards, _storm.CondensedMistCore, RollRange(random, 1u, 3u));
-            if (_mistCore is not null)
-                AddMaterialReward(rewards, _mistCore, RollRange(random, 1u, 3u));
-
             if (!_storm.StormCastleRareArtifacts.IsDefaultOrEmpty
-                && random.Next(ProbabilityDenominator) < StormCastleAdventureRareArtifactPer10000)
+                && random.Next(ProbabilityDenominator) < _settings.Rate("rare"))
             {
                 var artifact = _storm.StormCastleRareArtifacts[checked((int)random.Next((ulong)_storm.StormCastleRareArtifacts.Length))];
                 rewards.Add(new LocalDungeonDropReward(0, null, checked((uint)random.Next(999_999_998) + 1), artifact.MaximumDurability)
@@ -839,7 +584,7 @@ public sealed class LocalClient110EpicDropCatalog
                 });
             }
             if (!_storm.StormCastleUniqueArtifacts.IsDefaultOrEmpty
-                && random.Next(ProbabilityDenominator) < StormCastleAdventureUniqueArtifactPer10000)
+                && random.Next(ProbabilityDenominator) < _settings.Rate("unique"))
             {
                 var artifact = _storm.StormCastleUniqueArtifacts[checked((int)random.Next((ulong)_storm.StormCastleUniqueArtifacts.Length))];
                 rewards.Add(new LocalDungeonDropReward(0, null, checked((uint)random.Next(999_999_998) + 1), artifact.MaximumDurability)
@@ -848,87 +593,8 @@ public sealed class LocalClient110EpicDropCatalog
                 });
             }
         }
-        else
-        {
-            if (_storm.Beryl is not null)
-                AddMaterialReward(rewards, _storm.Beryl, RollRange(random, 7u, 13u));
-            if (_storm.HarmoniousCrystal is not null)
-                AddMaterialReward(rewards, _storm.HarmoniousCrystal, RollRange(random, 7u, 13u));
-            AddGoldenBerylReward(rewards, random, 2u, 4u);
-            if (_storm.FlawlessMistCore is not null)
-                AddMaterialReward(rewards, _storm.FlawlessMistCore, RollRange(random, 1u, 3u));
-            if (_mistCore is not null)
-                AddMaterialReward(rewards, _mistCore, RollRange(random, 1u, 3u));
-        }
 
         return rewards.Count == 0 ? [] : rewards.ToImmutable();
-    }
-
-    /// <summary>
-    /// 风暴逆鳞（每周 100003221/100003220/100003294；普通 100003295/100003296/100003297）领主材料补齐（对照 PVF Group 10011..10026）：
-    /// - 每周普通 (100003221)：炉岩核 26~32 + 协调结晶体 26~32；
-    /// - 每周冒险/勇士 (100003220/100003294)：浓缩炉岩核 33~38 + 闪耀的协调结晶体 33~38；
-    /// - 普通难度普通模式 (100003295)：炉岩核 7~13 + 协调结晶体 7~13 + 金绿柱石 2~3；
-    /// - 普通模式冒险/勇士 (100003296/100003297)：炉岩核 5~8 + 浓缩炉岩核 5~10 + 闪耀的协调结晶体 5~10 + 金绿柱石 2~3。
-    /// </summary>
-    private void AppendStormWrathMaterialDrops(
-        ImmutableArray<LocalDungeonDropReward>.Builder rewards,
-        LocalDungeonDefinition definition,
-        LocalDungeonDropCatalog.StableDraw random)
-    {
-        switch (definition.Id)
-        {
-            case 100003221u:
-                if (_storm.Beryl is not null)
-                    AddMaterialReward(rewards, _storm.Beryl, RollRange(random, 26u, 32u));
-                if (_storm.HarmoniousCrystal is not null)
-                    AddMaterialReward(rewards, _storm.HarmoniousCrystal, RollRange(random, 26u, 32u));
-                break;
-
-            case 100003220u:
-            case 100003294u:
-                if (_storm.CondensedBeryl is not null)
-                    AddMaterialReward(rewards, _storm.CondensedBeryl, RollRange(random, 33u, 38u));
-                if (_storm.ShiningHarmoniousCrystal is not null)
-                    AddMaterialReward(rewards, _storm.ShiningHarmoniousCrystal, RollRange(random, 33u, 38u));
-                break;
-
-            case 100003295u:
-                if (_storm.Beryl is not null)
-                    AddMaterialReward(rewards, _storm.Beryl, RollRange(random, 7u, 13u));
-                if (_storm.HarmoniousCrystal is not null)
-                    AddMaterialReward(rewards, _storm.HarmoniousCrystal, RollRange(random, 7u, 13u));
-                AddGoldenBerylReward(rewards, random, 2u, 3u);
-                break;
-
-            case 100003296u:
-            case 100003297u:
-                if (_storm.Beryl is not null)
-                    AddMaterialReward(rewards, _storm.Beryl, RollRange(random, 5u, 8u));
-                if (_storm.CondensedBeryl is not null)
-                    AddMaterialReward(rewards, _storm.CondensedBeryl, RollRange(random, 5u, 10u));
-                if (_storm.ShiningHarmoniousCrystal is not null)
-                    AddMaterialReward(rewards, _storm.ShiningHarmoniousCrystal, RollRange(random, 5u, 10u));
-                AddGoldenBerylReward(rewards, random, 2u, 3u);
-                break;
-        }
-    }
-
-    private void AddGoldenBerylReward(
-        ImmutableArray<LocalDungeonDropReward>.Builder rewards,
-        LocalDungeonDropCatalog.StableDraw random,
-        uint min,
-        uint max)
-    {
-        LocalItemTemplate? chosen = (_storm.GoldenBeryl, _storm.UntradableGoldenBeryl) switch
-        {
-            (not null, not null) => random.Next(2) == 0 ? _storm.GoldenBeryl : _storm.UntradableGoldenBeryl,
-            (not null, null) => _storm.GoldenBeryl,
-            (null, not null) => _storm.UntradableGoldenBeryl,
-            _ => null
-        };
-        if (chosen is not null)
-            AddMaterialReward(rewards, chosen, RollRange(random, min, max));
     }
 
     private static void AddMaterialReward(
@@ -936,9 +602,6 @@ public sealed class LocalClient110EpicDropCatalog
         LocalItemTemplate template,
         uint count)
         => rewards.Add(new LocalDungeonDropReward(0, template) { StackCount = Math.Min(count, template.StackLimit), PvfDungeonReward = true });
-
-    private static uint RollRange(LocalDungeonDropCatalog.StableDraw random, uint min, uint max)
-        => max <= min ? min : min + checked((uint)random.Next((ulong)(max - min + 1)));
 
     private static LocalItemTemplate? ResolveSupportedMaterial(LocalItemTemplate? template)
         => template is { Kind: LocalItemKind.Stackable }
@@ -958,10 +621,10 @@ public sealed class LocalClient110EpicDropCatalog
         int difficulty,
         ImmutableArray<LocalItemTemplate> dungeonPool)
     {
-        if (!dungeonPool.IsEmpty && random.Next(ProbabilityDenominator) < DungeonSpecificSharePer10000)
+        if (!dungeonPool.IsEmpty && random.Next(ProbabilityDenominator) < _settings.Rate("specific"))
             return dungeonPool[checked((int)random.Next((ulong)dungeonPool.Length))];
 
-        bool pickCustom = !_customEpics.IsEmpty && (_fixedEpics.IsEmpty || random.Next(ProbabilityDenominator) < CustomEpicSharePer10000[difficulty]);
+        bool pickCustom = !_customEpics.IsEmpty && (_fixedEpics.IsEmpty || random.Next(ProbabilityDenominator) < _settings.Rate("custom",difficulty));
         var pool = pickCustom ? _customEpics : _fixedEpics;
         return pool.IsEmpty ? null : pool[checked((int)random.Next((ulong)pool.Length))];
     }
@@ -1025,7 +688,7 @@ public sealed class LocalClient110EpicDropCatalog
         LocalItemTemplate? mistCore,
         ImmutableArray<LocalItemTemplate> mistGearTickets,
         StormDropTemplates storm,
-        ArbitratorDropTemplates arbitrator)
+        ArbitratorDropTemplates arbitrator, DropSettings settings)
     {
         var rareArtifacts = storm.StormCastleRareArtifacts.IsDefault ? ImmutableArray<LocalSpecialTemplate>.Empty : storm.StormCastleRareArtifacts;
         var uniqueArtifacts = storm.StormCastleUniqueArtifacts.IsDefault ? ImmutableArray<LocalSpecialTemplate>.Empty : storm.StormCastleUniqueArtifacts;
@@ -1045,7 +708,7 @@ public sealed class LocalClient110EpicDropCatalog
             Legends = arbLegend,
             Uniques = arbUnique
         };
-        string identity = Policy
+        string identity = Policy + "\nrules:" + settings.Source
             + "\nfixed:" + string.Join(',', fixedEpics.Select(t => t.TemplateId))
             + "\ncustom:" + string.Join(',', customEpics.Select(t => t.TemplateId))
             + "\ndungeons:" + string.Join(';', dungeonEpics.OrderBy(p => p.Key)
@@ -1081,7 +744,7 @@ public sealed class LocalClient110EpicDropCatalog
             + "\narbUnique:" + string.Join(',', arbUnique.Select(t => t.TemplateId));
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
         return new(hash, fixedEpics, customEpics, dungeonEpics,
-            darkEyeBattery, efficientDarkEyeBattery, dimMist, refinedMist, mistCore, mistGearTickets, normalizedStorm, normalizedArbitrator);
+            darkEyeBattery, efficientDarkEyeBattery, dimMist, refinedMist, mistCore, mistGearTickets, normalizedStorm, normalizedArbitrator, settings);
     }
 
     private static CachedPool ScanPvfPool(PvfResourceProvider resources, CancellationToken cancellationToken)

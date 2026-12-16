@@ -1369,7 +1369,270 @@ function appendCraftAndOptions(cell, item) {
   if (!any) cell.textContent = '—';
 }
 
-function renderItemRows(tbody, items, isWorn) {
+// 110CN 普通背包的实际格位优先于 PVF 的展示标签。
+const bagGroups = ['全部','装备','消耗品','材料','任务','副职业','其他'];
+const cargoGroups = ['全部','个人仓库','账号仓库','扩展仓库','其他'];
+const inventoryFilters = new Map();
+const inventoryColors = ['#b8c8db','#58baff','#bc92ff','#ff78bd','#ffcb54','#e5b57e','#ff9457','#ff87ec'];
+const inventoryArt = {
+  blade:'M27 4L25 14 13 25 9 21 21 8Z M6 17L17 28M5 28L11 22',
+  coat:'M11 5L4 9 2 16 8 18 9 14 8 28H24L23 14 24 18 30 16 28 9 21 5 18 9H14Z M16 10V27M9 22H23',
+  ring:'M10 9L13 4H19L22 9 16 15Z M10 12A10 10 0 1 0 22 12L16 18Z',
+  flask:'M12 4H20V8H12Z M13 8V13L6 23Q4 28 10 28H22Q28 28 26 23L19 13V8Z M9 19H23',
+  crystal:'M5 12L11 5H21L27 12 16 28Z M5 12H27M11 5L13 12 16 28 19 12 21 5',
+  ingot:'M3 22L7 12 15 7 25 9 29 18 18 25Z M7 12L18 14 25 9M18 14V25',
+  scroll:'M8 6Q4 6 4 10H8V25Q8 28 12 28H25Q29 28 29 23H24V9Q24 6 20 6Z M12 13H20M12 17H18M12 28Q16 28 16 23H24',
+  chest:'M4 11H28V27H4Z M4 11L8 5H24L28 11M4 17H28M12 11V5M20 11V5M13 15H19V21H13Z',
+  card:'M6 4H26V28H6Z M16 8L22 15 16 22 10 15Z',
+  gear:'M12 4H20L21 8 26 9 29 15 25 19 25 24 19 28 16 25 11 28 6 24 7 19 3 15 6 9 11 8Z M20 16A4 4 0 1 1 12 16A4 4 0 1 1 20 16'
+};
+function itemGroup(x, cargo) {
+  if (cargo) return ({2:1,12:2,49:3})[x.location] || 4;
+  if (x.kind==='Weapon'||x.kind==='Equipment') return 1;
+  if (x.location===0 && x.slot>=3 && x.slot<=288) {
+    if (x.slot<=120) return 2;
+    return x.slot<=176?3:x.slot<=232?4:5;
+  }
+  return ({material:3,quest:4,'material expert job':5,waste:2})[x.tag] || 6;
+}
+function inventoryIcon(x) {
+  const type = x.kind==='Weapon'?'blade':x.kind==='Equipment'?
+    (['ring','wrist','amulet','earring'].includes(x.tag)?'ring':'coat'):
+    /礼盒|礼包|宝箱/.test(x.name)?'chest':/卡片/.test(x.name)?'card':
+    /金块|锭|金属/.test(x.name)?'ingot':['gear','coat','flask','crystal','scroll','gear','chest'][itemGroup(x,false)];
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 32 32');
+  svg.setAttribute('aria-hidden','true');
+  const path = document.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d',inventoryArt[type]);
+  svg.append(path);
+  return svg;
+}
+function invNode(tag,cls,text) {
+  const n=document.createElement(tag);
+  n.className=cls;
+  if(text!=null)n.textContent=text;
+  if(tag==='button')n.type='button';
+  return n;
+}
+function invButton(text,action,cls='') {
+  const b=invNode('button',cls,text); b.onclick=action; return b;
+}
+function itemRef(x) {
+  return {instanceId:x.instanceId.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5'),
+    templateId:x.templateId,location:x.location,slot:x.slot};
+}
+function editBlock(data,x) {
+  if (state?.clientVersion!=='110'||!state.operatorEnabled||!data.revision||!data.accountRevision) return '仅支持 110CN 全账号运营模式';
+  if (data.online) return '请让整个账号退出游戏，再重新读取';
+  if (x.locked) return '已锁定或正在解锁';
+  if (x.expiresAt && Number(x.expiresAt)<=Date.now()/1000) return '物品已过期';
+  if (![0,2,7,12,49].includes(x.location)||!['Stackable','Weapon','Equipment'].includes(x.kind)) return '专用物品仅供查看';
+  return '';
+}
+function itemPosition(x) {
+  return (({0:'背包',2:'个人仓库',7:'宠物栏',12:'账号仓库',49:'扩展仓库'})[x.location]||'区域 '+x.location)+' · 第 '+x.slot+' 格';
+}
+function invEdit(data, rows, action, partial=false) {
+  const x=rows[0], deleting=action==='Delete';
+  const labels={Delete:'删除物品',Count:'修改数量',Craft:'修改装备属性',Move:'移动至空格'};
+  const box=invNode('dialog','inv-dialog'), form=invNode('form','');
+  box.append(form);
+  const close=()=>box.close();
+  box.onclose=()=>box.remove();
+  form.append(invNode('h2','',labels[action]),invNode('p','inv-meta',data.name+' · '+data.account+' · 角色 #'+data.characterId));
+  const list=invNode('div','inv-review');
+  form.append(list);
+  function field(parent,label,value,min,max) {
+    const wrap=invNode('label','',label), input=invNode('input','');
+    input.type='number'; input.min=min; input.max=max; input.required=true; input.value=value;
+    wrap.append(input);parent.append(wrap);
+    return input;
+  }
+  const quantities=rows.map(row=>{
+    const line=invNode('div','inv-line');
+    const desc=invNode('div','',row.name+' × '+row.count);
+    desc.append(invNode('small','',itemPosition(row)+' · #'+row.templateId));
+    line.append(desc); list.append(line);
+    if (!deleting) return;
+    if (row.count===1) {line.append(invNode('strong','','删除 1 件'));return;}
+    const input=field(line,'删除数量',partial?1:row.count,1,row.count);
+    const left=invNode('small','');line.append(left);
+    input.oninput=()=>left.textContent=input.validity.valid?'剩余 '+(row.count-input.valueAsNumber):'请核对数量';
+    input.oninput();return input;
+  });
+  const fields=invNode('div','inv-fields'), inputs={};
+  form.append(fields);
+  if (action==='Count') inputs.count=field(fields,'修改后数量',x.count,1,x.stackLimit);
+  if (action==='Move') inputs.destinationSlot=field(fields,'同一容器内的目标空格编号','',0,65535);
+  if (action==='Craft') {
+    inputs.reinforcement=field(fields,'强化 / 增幅等级',x.reinforcement,0,31);
+    inputs.forge=field(fields,'锻造等级',x.forge,0,8);
+    inputs.forge.disabled=x.kind!=='Weapon';
+    const label=invNode('label','','增幅属性'), select=invNode('select','');
+    ['无','体力','精神','力量','智力'].forEach((v,k)=>select.add(new Option(v,k)));
+    select.value=x.amplificationType; label.append(select); fields.append(label);
+    inputs.amplificationValue=field(fields,'增幅数值',x.amplificationValue,0,65535);
+    select.onchange=()=>{
+      const v=inputs.amplificationValue;
+      v.disabled=select.value==='0'; v.min=v.disabled?0:1;
+      if(v.disabled)v.value=0;
+    };
+    select.onchange();inputs.amplificationType=select;
+  }
+  const reason=invNode('input','');reason.placeholder='操作备注（可选，写入审计）';reason.maxLength=100;
+  form.append(reason);
+  const notice=invNode('p','inv-warn',deleting?'删除后无法撤销。请核对角色、物品和数量。':'仅在账号完全离线时可修改。');
+  const actions=invNode('div','inv-actions'), submit=invNode('button',deleting?'s9-btn-danger':'s9-btn-primary',deleting?'确认删除 '+rows.length+' 组':'确认修改');
+  submit.type='submit';
+  actions.append(invButton('取消',close),submit);form.append(notice,actions);
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const ch=focusedCharacter();
+    if (!canDeliver()||data!==currentInspect||data.inspectSource!==state.sourceIdentity||
+        data.inspectCreditSource!==state.creditSourceIdentity||ch?.characterId!==data.characterId||ch.account!==data.account||
+        rows.some(row=>editBlock(data,row))) {
+      notice.textContent='角色或连接状态已变化，请关闭并重新读取。';return;
+    }
+    const edit={...itemRef(x),action,revision:data.revision,accountRevision:data.accountRevision};
+    if (deleting) {
+      const parts=rows.map((row,i)=>({...itemRef(row),count:quantities[i]?.valueAsNumber??1}));
+      edit.count=parts[0].count;
+      if(parts.length>1)edit.additional=parts.slice(1);
+    } else {
+      for(const [k,input] of Object.entries(inputs))edit[k]=Number(input.value);
+      if (x.kind==='Equipment' && action==='Craft')edit.forge=0;
+    }
+    close();
+    runMaintenance({kind:'EditItem',itemEdit:edit,reason:reason.value.trim()||labels[action]},null);
+  };
+  if(deleting)form.onkeydown=e=>{
+    if(e.key==='Enter'&&e.target.tagName==='INPUT')e.preventDefault();
+  };
+  document.body.append(box); box.showModal();
+  if(partial)quantities[0]?.select();
+}
+
+let invPopup;
+function closeInvPopup() {
+  invPopup?.remove();invPopup=null;
+}
+function placeInvPopup(node,anchor) {
+  closeInvPopup();invPopup=node;document.body.append(node);
+  const r=anchor.getBoundingClientRect();
+  node.style.left=Math.max(6,Math.min(innerWidth-node.offsetWidth-8,r.right+6))+'px';
+  node.style.top=Math.max(6,Math.min(innerHeight-node.offsetHeight-8,r.top))+'px';
+}
+if(typeof window!=='undefined'){
+  window.addEventListener('pointerdown',e=>{if(!invPopup?.contains(e.target))closeInvPopup()},true);
+  window.addEventListener('keydown',e=>{if(e.key==='Escape')closeInvPopup()});
+  window.addEventListener('scroll',e=>{if(e.target!==invPopup)closeInvPopup()},true);
+  window.addEventListener('resize',closeInvPopup);
+}
+function renderInventory(root,data,cargo) {
+  closeInvPopup();
+  root.replaceChildren();
+  const rows=(cargo?data.cargoItems:data.bagItems)||[], groups=cargo?cargoGroups:bagGroups;
+  const settings=inventoryFilters.get(root.id) || {group:0,query:''};
+  inventoryFilters.set(root.id,settings);
+  const picked=new Set(), head=invNode('div','inv-head'), tabs=invNode('div','inv-tabs');
+  const search=invNode('input',''); search.type='search'; search.placeholder='搜索名称或物品 ID';search.value=settings.query;
+  search.setAttribute('aria-label',search.placeholder);
+  const grid=invNode('div','inv-grid'),bar=invNode('div','inv-bar'),count=invNode('span','');
+  const all=invButton('全选当前结果',()=>{
+    for(const x of visible)if(!editBlock(data,x))picked.add(x);
+    sync();
+  });
+  const clear=invButton('取消选择',()=>{picked.clear();sync()});
+  const more=invButton('操作…',()=>menu([...picked][0],more));
+  const remove=invButton('批量删除',()=>invEdit(data,[...picked],'Delete'),'s9-btn-danger');
+  head.append(tabs,search); bar.append(count,all,clear,more,remove);
+  root.append(head,invNode('div','inv-hint',data.online?'当前角色在线，仅供查看。编辑前请让整个账号退出游戏并重新读取。':
+    '左键多选 · 右键操作 · 悬停查看详情 · 每次最多删除 20 组'),grid,bar);
+  let visible=[],cells=new Map();
+  const groupButtons=groups.map((label,i)=>{
+    const b=invButton(label+' '+(i?rows.filter(x=>itemGroup(x,cargo)===i).length:rows.length),()=>{
+      settings.group=i;paint();
+    });
+    tabs.append(b);return b;
+  });
+  function sync(){
+    for(const [x,b] of cells)b.setAttribute('aria-pressed',String(picked.has(x)));
+    count.textContent='已选 '+picked.size+' 组'+(picked.size>20?'，请缩小到 20 组以内':'');
+    all.disabled=!visible.some(x=>!editBlock(data,x)&&!picked.has(x));
+    clear.disabled=!picked.size;more.disabled=picked.size!==1;
+    remove.disabled=!picked.size||picked.size>20;
+    remove.textContent=picked.size===1?'删除所选':'批量删除';
+  }
+  function details(x){
+    const tip=invNode('div','inv-details');
+    tip.append(invNode('b','',x.name),invNode('small','',itemPosition(x)+' · ID '+x.templateId),
+      invNode('div','',(rarities[x.rarity]||'普通')+' · '+(tagLabels[x.tag]||groups[itemGroup(x,cargo)])+' × '+x.count));
+    if(x.kind==='Stackable')tip.append(invNode('div','','堆叠上限 '+x.stackLimit));
+    else {
+      const line=invNode('div','');appendCraftAndOptions(line,x);tip.append(line);
+      if(x.qualityPercent)tip.append(invNode('div','','品级 '+x.qualityPercent+'%'));
+      if(x.enchantment)tip.append(invNode('div','','附魔 #'+x.enchantment));
+    }
+    if(x.expiresAt)tip.append(invNode('div','','到期 '+fmtTime(x.expiresAt)));
+    const msg=editBlock(data,x);
+    if(msg)tip.append(invNode('small','inv-warn',msg));
+    return tip;
+  }
+  function menu(x,anchor){
+    const panel=invNode('div','inv-pop inv-menu');
+    panel.append(details(x));
+    const action=(label,kind,partial=false)=>panel.append(invButton(label,()=>{
+      closeInvPopup();invEdit(data,[x],kind,partial);
+    },kind==='Delete'?'inv-danger':''));
+    if (!editBlock(data,x)) {
+      if (x.kind==='Stackable' && x.stackLimit>1)action('修改数量','Count');
+      if (x.kind==='Weapon'||x.kind==='Equipment')action('修改装备属性','Craft');
+      action('移动至空格','Move');
+      if (x.count>1)action('删除指定数量','Delete',true);
+      action(x.count===1?'删除物品':'删除整组 × '+x.count,'Delete');
+    }
+    placeInvPopup(panel,anchor);
+    panel.querySelector('button')?.focus({preventScroll:true});
+  }
+  function paint(){
+    picked.clear();cells.clear();grid.replaceChildren();closeInvPopup();
+    groupButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(settings.group===i)));
+    const q=settings.query.trim().toLowerCase();
+    visible=rows.filter(x=>(!settings.group||itemGroup(x,cargo)===settings.group)&&
+      (x.name+' '+x.templateId).toLowerCase().includes(q));
+    if (!visible.length)grid.append(invNode('div','inv-empty',q?'未找到匹配的物品':'这里还没有物品'));
+    for(const x of visible){
+      const b=invButton('',()=>{
+        const msg=editBlock(data,x);
+        if(msg){menu(x,b);return;}
+        closeInvPopup();
+        if(picked.has(x))picked.delete(x);else picked.add(x);
+        sync();
+      },'inv-cell');
+      cells.set(x,b);
+      b.style.setProperty('--rarity',inventoryColors[x.rarity]||inventoryColors[0]);
+      b.setAttribute('aria-label',x.name+' × '+x.count+' '+itemPosition(x));
+      b.append(inventoryIcon(x),invNode('span','inv-name',x.name),invNode('small','inv-slot',x.slot));
+      if(x.count>1)b.append(invNode('b','inv-qty',x.count.toLocaleString('zh-CN')));
+      if(x.reinforcement)b.append(invNode('b','inv-plus','+'+x.reinforcement));
+      if(x.locked)b.append(invNode('b','inv-lock','锁'));
+      b.oncontextmenu=e=>{e.preventDefault();menu(x,b)};
+      b.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))b.oncontextmenu(e)};
+      b.onmouseenter=()=>{
+        if(invPopup?.classList.contains('inv-menu'))return;
+        const tip=details(x);tip.classList.add('inv-pop','inv-tip');placeInvPopup(tip,b);
+      };
+      b.onmouseleave=()=>{if(invPopup?.classList.contains('inv-tip'))closeInvPopup()};
+      grid.append(b);
+    }
+    grid.scrollTop=0;sync();
+  }
+  search.oninput=()=>{settings.query=search.value;paint()};
+  paint();
+}
+
+function renderWornRows(tbody, items) {
   if (!tbody) return;
   tbody.replaceChildren();
   if (!items || !items.length) {
@@ -1379,13 +1642,13 @@ function renderItemRows(tbody, items, isWorn) {
   for (const it of items) {
     const tr = document.createElement('tr');
     const c1 = document.createElement('td');
-    c1.textContent = isWorn ? (wornSlots[it.slot] || `部位 #${it.slot}`) : `#${it.slot}`;
+    c1.textContent = wornSlots[it.slot] || `部位 #${it.slot}`;
     const c2 = document.createElement('td'); c2.className = 's9-num'; c2.textContent = String(it.templateId);
     const c3 = document.createElement('td');
     const r = document.createElement('span'); r.className = `s9-rarity s9-r-${Math.max(0, Math.min(7, it.rarity || 0))}`;
     r.textContent = rarities[it.rarity] ?? '';
     c3.append(r, ' ', it.name || `#${it.templateId}`);
-    if (isWorn) {
+    {
       const c4 = document.createElement('td'); appendCraftAndOptions(c4, it);
       const c5 = document.createElement('td'); c5.className = 's9-num'; c5.textContent = it.qualityPercent ? `${it.qualityPercent}%` : '—';
       const c6 = document.createElement('td');
@@ -1394,15 +1657,6 @@ function renderItemRows(tbody, items, isWorn) {
       if (it.locked) notes.push('已锁');
       if (it.expiresAt) notes.push(`限:${fmtTime(it.expiresAt)}`);
       c6.textContent = notes.join(' · ') || '正常';
-      tr.append(c1, c2, c3, c4, c5, c6);
-    } else {
-      const c4 = document.createElement('td'); c4.className = 's9-num'; c4.textContent = String(it.count);
-      const c5 = document.createElement('td'); appendCraftAndOptions(c5, it);
-      const c6 = document.createElement('td'); c6.className = 's9-num';
-      const notes = [];
-      if (it.qualityPercent) notes.push(`${it.qualityPercent}%`);
-      if (it.expiresAt) notes.push(fmtTime(it.expiresAt));
-      c6.textContent = notes.join(' · ') || '—';
       tr.append(c1, c2, c3, c4, c5, c6);
     }
     tbody.append(tr);
@@ -1477,9 +1731,9 @@ function renderInspect(data) {
   if ($('cnt-cargo')) $('cnt-cargo').textContent = String((data.cargoItems || []).length);
   if ($('cnt-mails')) $('cnt-mails').textContent = `${data.visibleMailCount} / 未读 ${data.unreadMailCount}`;
 
-  renderItemRows($('tbody-worn'), data.worn, true);
-  renderItemRows($('tbody-bag'), data.bagItems, false);
-  renderItemRows($('tbody-cargo'), data.cargoItems, false);
+  renderWornRows($('tbody-worn'), data.worn);
+  renderInventory($('sub-bag'), data, false);
+  renderInventory($('sub-cargo'), data, true);
 
   const mBody = $('tbody-mails');
   if (mBody) {
@@ -1543,11 +1797,22 @@ function renderInspect(data) {
   updateMailDeleteButtons();
 }
 
+let inspectEpoch = 0;
 async function loadInspect(characterId) {
+  const epoch = ++inspectEpoch;
+  const inspectSource=state?.sourceIdentity, inspectCreditSource=state?.creditSourceIdentity;
+  if(currentInspect?.characterId!==characterId){
+    currentInspect=null;
+    closeInvPopup();
+    if($('inspect-body'))$('inspect-body').hidden=true;
+    if($('inspect-empty'))$('inspect-empty').hidden=false;
+  }
   if (!state?.serverRunning) { show('游戏服务端尚未就绪，暂无法读取角色资产。', true); return; }
   try {
     const data = await api(`/api/s9a1/characters/${characterId}/inspect`);
-    renderInspect(data);
+    if (epoch !== inspectEpoch || focusedCharacter()?.characterId !== characterId ||
+        inspectSource!==state?.sourceIdentity || inspectCreditSource!==state?.creditSourceIdentity) return;
+    renderInspect({...data,inspectSource,inspectCreditSource});
   } catch (error) {
     show(error.message, true);
   }
@@ -1558,7 +1823,7 @@ async function runMaintenance(payload, confirmText) {
   if (!canDeliver()) return;
   const ch = focusedCharacter();
   if (!ch) { show('请先在左侧点击选择一个角色。', true); return; }
-  if (!confirm(confirmText)) return;
+  if (confirmText !== null && !confirm(confirmText)) return;
   busy = true;
   updateSendButtons();
   try {

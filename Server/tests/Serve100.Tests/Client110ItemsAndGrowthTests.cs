@@ -1776,7 +1776,7 @@ public static class Client110ItemsAndGrowthTests
         //    - 周常高级本(白云溪谷等)：领主保底 1 件 + 35% 第 2 件
         var fixedEpic = new LocalItemTemplate(100090737u, LocalItemKind.Equipment, 3, 58, 12, 1, 35, 105, ushort.MaxValue, HashA);
         var customEpic = new LocalItemTemplate(100120885u, LocalItemKind.Equipment, 3, 58, 13, 1, 35, 105, ushort.MaxValue, HashB);
-        var epicCatalog = LocalClient110EpicDropCatalog.Parse([fixedEpic], [customEpic]);
+        var epicCatalog = LocalClient110EpicDropCatalog.Parse(SyntheticEpicDrops.Text,[fixedEpic], [customEpic]);
         Check.Equal(1, epicCatalog.FixedEpicCount);
         Check.Equal(1, epicCatalog.CustomEpicCount);
 

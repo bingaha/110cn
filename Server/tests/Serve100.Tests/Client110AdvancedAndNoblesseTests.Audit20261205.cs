@@ -134,6 +134,7 @@ public static partial class Client110AdvancedAndNoblesseTests
                 .Select(op => new KeyValuePair<RouteKey, IFrameHandler>(new(TransportKind.Game, PacketDirection.ClientToServer, 1, op), innerHandler)),
             clock: () => currentTime,
             itemTemplates: itemTemplates,
+            bonuses: TestBonuses(),
             advancedStore: store)
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value);
         var h = new Harness(session, ctx, routes, outbound);
@@ -534,7 +535,7 @@ public static partial class Client110AdvancedAndNoblesseTests
         // 6b. 通病 2a（选项 A）：五大周常高级本普通小怪/绿名零掉落（含世界材料与 105 史诗双通道拦截），仅 Boss 与暮色中路 4 领主掉落
         var fixedEpic = MakeEquipTpl(100051162u);
         var customEpic = MakeEquipTpl(100051163u);
-        var epicCatalog = LocalClient110EpicDropCatalog.Parse([fixedEpic], [customEpic]);
+        var epicCatalog = LocalClient110EpicDropCatalog.Parse(SyntheticEpicDrops.Text,[fixedEpic], [customEpic]);
         foreach (uint advId in new[]
         {
             Client110AdvancedClearCards.MeisterPhase1DungeonId,
@@ -600,7 +601,8 @@ public static partial class Client110AdvancedAndNoblesseTests
         var cardTemplates = new DictItemTemplates(cardTemplateMap);
         var pool = new Client110LegionEquipmentRewardPool([100051162u], [100051163u], [], [], [], []);
         var planner = new Client110AdvancedClearCardPlanner(
-            cardTemplates, pool,
+            cardTemplates, pool, TestBonuses(),
+            (_, _, _, _, _) => [new(10327283, 5, 0, null), new(100051162, 1, 0, null)],
             clock: () => now,
             contextResolver: (_, _) => new Client110AdvancedClearCardContext(UsedEnhancedTicket: true, MeisterClearedBossCount: 4, WcvMissionCompleted: true));
 
@@ -634,6 +636,8 @@ public static partial class Client110AdvancedAndNoblesseTests
             Check.Equal(0u, plan.Gold);
             Check.True(plan.Items.Any(i => i.Template.Kind == LocalItemKind.Stackable), $"Clear card for {advId} must include materials");
             Check.True(plan.Items.Any(i => i.Template.Kind is LocalItemKind.Weapon or LocalItemKind.Equipment), $"Clear card for {advId} must include guaranteed 105 epic");
+            Check.Equal(advId == 400001392 ? 20u : 5u,
+                plan.Items.Single(i => i.Template.TemplateId == 10327283).StackCount!.Value);
             LocalDungeonSettlementRules.ValidateFreePlan(plan);
         }
 

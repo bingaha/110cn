@@ -182,6 +182,11 @@
               <template v-if="actions.length">
                 <label>修改内容<select v-model="change.action"><option v-for="[k,title] of actions" :value="k">{{title}}</option></select></label>
                 <label v-if="change.action==='Count'">新数量<input type="number" min="1" :max="picked.stackLimit" v-model.number="change.count"></label>
+                <template v-if="change.action==='Delete'">
+                  <label v-if="picked.count>1">删除数量<input type="number" min="1" :max="picked.count" v-model.number="change.remove"></label>
+                  <button v-if="picked.count>1" type="button" @click="change.remove=picked.count">整组删除（{{fmt(picked.count)}}）</button>
+                  <p class="warning">账号需完全离线，删除后无法撤销。</p>
+                </template>
                 <label v-if="change.action==='Move'">同容器空格位 <span v-if="picked.firstSlot!=null">· {{picked.firstSlot}} 至 {{picked.lastSlot}}</span><input type="number" v-model.number="change.destinationSlot"></label>
                 <label v-if="change.action==='Satiety'">新饱食度<input type="number" min="0" max="100" v-model.number="change.satiety"></label>
                 <craft-panel v-if="change.action==='Craft'" :value="change" :weapon="picked.kind==='Weapon'"></craft-panel>

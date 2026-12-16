@@ -14,8 +14,6 @@ public static partial class Client110AdvancedDungeonModule
     public const ushort UnknownForestTownId = 183;
     public const uint UnknownForestNormalDungeonId = 100003392u;
     public const uint UnknownForestEvilDungeonId = 100003393u;
-    public const uint UnknownForestNormalRewardBoxId = 10348851u; // 森林的生命之息礼盒 (20个)
-    public const uint UnknownForestEvilRewardBoxId = 10348852u;   // 隐秘森林礼盒 (250个)
     private const uint UnknownForestLimitTimeSec = 2100u;
 
     // 110CN PVF etc/dungeonetc/antievilinfo.etc 实证普通/最低难度名望门槛
@@ -26,12 +24,6 @@ public static partial class Client110AdvancedDungeonModule
     internal const uint SolidarisMinFame = 36132u;
     internal const uint UnknownForestNormalMinFame = 4176u;
     internal const uint UnknownForestEvilMinFame = 45142u;
-
-    // 白云溪谷 / 索利达里斯 PVF 实证通关结算材料与礼盒
-    internal const uint SeonCustomExchangeMatId = 10345834u; // 百变怪材料 (PVF 固定 20 个)
-    internal const uint SeonThinMistItemId = 10344910u;      // 稀薄迷雾
-    internal const uint DcodNormalEnergyItemId = 10326939u;  // 黑暗之眼储能器
-    internal const uint DcodHighEnergyItemId = 10337705u;    // 高效黑暗之眼储能器
 
     private static bool IsEnhancedDcodTicket(uint itemId)
         => Client110EndgameEntryCostHelper.IsEnhancedTicket(Client110HigherDungeonKind.DestroyedCastleOfDead, itemId);
@@ -439,77 +431,6 @@ public static partial class Client110AdvancedDungeonModule
     // 4. 毁坏的寂静城 / 白云溪谷 / 索利达里斯 专属通关奖励与即时 state=3
     // -------------------------------------------------------------------------
 
-    private static ImmutableArray<(uint ItemId, uint Count, bool UseEnhancedOptionRule)> BuildDcodClearRewards(
-        int difficulty,
-        bool usedEnhancedTicket,
-        string seedKey,
-        Client110LegionEquipmentRewardPool? equipmentPool)
-    {
-        int diff = Math.Clamp(difficulty, 0, 2);
-        uint berylCount = 60u + (uint)diff * 30u;
-        var list = ImmutableArray.CreateBuilder<(uint, uint, bool)>(4);
-        list.Add((DcodNormalEnergyItemId, 10u, false));
-        list.Add((DcodHighEnergyItemId, 10u, false));
-        list.Add((MeisterGoldenBerylItemId, berylCount, false));
-        if (usedEnhancedTicket)
-        {
-            uint epicId = RollAdvancedEnhancedEpicItemId(equipmentPool, $"{seedKey}:dcod-enhanced");
-            if (epicId != 0)
-                list.Add((epicId, 1u, true));
-        }
-        return list.ToImmutable();
-    }
-
-    private static ImmutableArray<(uint ItemId, uint Count, bool UseEnhancedOptionRule)> BuildWcvOrSolidarisClearRewards(
-        bool isSolidaris,
-        int difficulty,
-        bool bonusMissionCompleted,
-        string seedKey)
-    {
-        int diff = Math.Clamp(difficulty, 0, 2);
-        uint boxId = isSolidaris
-            ? RollSolidarisClearBox(diff, seedKey)
-            : RollWcvClearBox(diff, seedKey);
-        uint mistCount = 10u + (uint)diff * 5u + (bonusMissionCompleted ? 5u : 0u);
-        var list = ImmutableArray.CreateBuilder<(uint, uint, bool)>(4);
-        list.Add((SeonCustomExchangeMatId, 20u, false));
-        if (boxId != 0)
-            list.Add((boxId, 1u, false));
-        list.Add((SeonThinMistItemId, mistCount, false));
-        return list.ToImmutable();
-    }
-
-    private static uint RollWcvClearBox(int difficulty, string seedKey)
-    {
-        uint roll = DeterministicRollRange($"{seedKey}:wcv-box", 1_000_000u);
-        return difficulty switch
-        {
-            0 => roll < 1380u ? 10348941u : roll < 51380u ? 10343409u : roll < 151380u ? 10343407u : 10343406u,
-            1 => roll < 2760u ? 10348942u : roll < 52760u ? 10344904u : roll < 102760u ? 10344844u : roll < 152760u ? 10344843u : 10344842u,
-            _ => roll < 2760u ? 10348943u : roll < 52760u ? 10344905u : roll < 57760u ? 10348949u : roll < 157760u ? 10344848u : 10344847u
-        };
-    }
-
-    private static uint RollSolidarisClearBox(int difficulty, string seedKey)
-    {
-        uint roll = DeterministicRollRange($"{seedKey}:sol-box", 1_000_000u);
-        return difficulty switch
-        {
-            0 => roll < 1380u ? 10348944u : roll < 51380u ? 10343415u : roll < 151380u ? 10344901u : 10343411u,
-            1 => roll < 2760u ? 10348945u : roll < 52760u ? 10343418u : roll < 97760u ? 10343417u : roll < 197760u ? 10343416u : 10343426u,
-            _ => roll < 2760u ? 10348946u : roll < 52760u ? 10343421u : roll < 53760u ? 10348949u : roll < 103760u ? 10343420u : roll < 203760u ? 10343419u : 10343427u
-        };
-    }
-
-    private static uint RollAdvancedEnhancedEpicItemId(Client110LegionEquipmentRewardPool? equipmentPool, string seedKey)
-    {
-        if (equipmentPool is not null && !equipmentPool.CustomEpics.IsDefaultOrEmpty)
-            return equipmentPool.CustomEpics[(int)DeterministicRollRange(seedKey, (uint)equipmentPool.CustomEpics.Length)];
-        if (equipmentPool is not null && !equipmentPool.FixedEpics.IsDefaultOrEmpty)
-            return equipmentPool.FixedEpics[(int)DeterministicRollRange(seedKey, (uint)equipmentPool.FixedEpics.Length)];
-        return 0u;
-    }
-
     private static uint DeterministicRollRange(string seedKey, uint bound)
     {
         if (bound <= 1)
@@ -619,22 +540,16 @@ public static partial class Client110AdvancedDungeonModule
         if (dungeonId == DcodDungeonId && afterRun.DungeonCleared)
         {
             bool shouldReward = false;
-            int diff;
-            uint clearSeq;
             byte[]? clearNotice = null;
-            HashSet<uint> enhancedMembers;
             lock (state.SyncRoot)
             {
                 state.DcodDifficulty = Math.Clamp((int)(afterRun.Definition?.Difficulty ?? 0), 0, 2);
-                diff = state.DcodDifficulty;
                 if (!state.DcodRewardGranted)
                 {
                     state.DcodRewardGranted = true;
                     state.DcodClearCounter++;
                     shouldReward = true;
                 }
-                clearSeq = state.DcodClearCounter;
-                enhancedMembers = [..state.DcodEnhancedMembers];
                 if (state.DcodState != SemiRaidEndState || state.Active == ActiveKind.Dcod)
                 {
                     state.DcodState = SemiRaidEndState;
@@ -651,18 +566,7 @@ public static partial class Client110AdvancedDungeonModule
             }
             if (shouldReward)
             {
-                await DeliverSimpleAdvancedClearRewardsAsync(
-                    scope, context, sequence, runtime, now,
-                    dungeonId: DcodDungeonId,
-                    contentKey: "dcod",
-                    sender: "毁坏的寂静城",
-                    subject: "毁坏的寂静城通关奖励",
-                    body: $"恭喜通关毁坏的寂静城（{DifficultyLabel(diff)}），请查收通关奖励。",
-                    optionRuleContent: "noblesse",
-                    difficulty: diff,
-                    clearSeq: clearSeq,
-                    buildMemberItems: (cid, seed) => BuildDcodClearRewards(diff, enhancedMembers.Contains(cid), seed, runtime.EquipmentPool),
-                    token);
+                await RecordWeeklyUsageAndRefreshAsync(scope, context, sequence, runtime, DcodDungeonId, isRewardClear: true, token);
             }
             return;
         }
@@ -670,22 +574,16 @@ public static partial class Client110AdvancedDungeonModule
         if (dungeonId == WhiteCloudValleyDungeonId && afterRun.DungeonCleared)
         {
             bool shouldReward = false;
-            int diff;
-            uint clearSeq;
-            bool missionDone;
             byte[]? clearNotice = null;
             lock (state.SyncRoot)
             {
                 state.WcvDifficulty = (sbyte)Math.Clamp((int)(afterRun.Definition?.Difficulty ?? 0), 0, 2);
-                diff = state.WcvDifficulty;
-                missionDone = state.WcvMissionCompleted;
                 if (!state.WcvRewardGranted)
                 {
                     state.WcvRewardGranted = true;
                     state.WcvClearCounter++;
                     shouldReward = true;
                 }
-                clearSeq = state.WcvClearCounter;
                 // DNF.exe 0x5984471 + 0x18493d0 + 0xe021d0 实证：
                 // state=3 会触发 0x4602f40 退图锁且 state∈{1,2,3,4,6} 均使 UI 0xa0 F10/F12 全灰；
                 // 必须下发 state=5, subState=1（跳过退图锁、执行 0x45e9fc0(1) 清理并立刻解锁 F12 返回城镇）。
@@ -706,18 +604,7 @@ public static partial class Client110AdvancedDungeonModule
             }
             if (shouldReward)
             {
-                await DeliverSimpleAdvancedClearRewardsAsync(
-                    scope, context, sequence, runtime, now,
-                    dungeonId: WhiteCloudValleyDungeonId,
-                    contentKey: "wcv",
-                    sender: "白云溪谷",
-                    subject: "白云溪谷通关奖励",
-                    body: $"恭喜通关白云溪谷（{DifficultyLabel(diff)}），请查收专属通关奖励。",
-                    optionRuleContent: "seon",
-                    difficulty: diff,
-                    clearSeq: clearSeq,
-                    buildMemberItems: (_, seed) => BuildWcvOrSolidarisClearRewards(isSolidaris: false, diff, missionDone, seed),
-                    token);
+                await RecordWeeklyUsageAndRefreshAsync(scope, context, sequence, runtime, WhiteCloudValleyDungeonId, isRewardClear: true, token);
             }
             return;
         }
@@ -725,15 +612,12 @@ public static partial class Client110AdvancedDungeonModule
         if (dungeonId == SolidarisDungeonId)
         {
             bool shouldReward = false;
-            int diff;
-            uint clearSeq;
             byte[]? liveNotice = null;
             lock (state.SyncRoot)
             {
                 state.SolidarisDifficulty = Math.Clamp((int)(afterRun.Definition?.Difficulty ?? 0), 0, 2);
-                diff = state.SolidarisDifficulty;
                 if (state.SolidarisNodes.Count == 0)
-                    state.SolidarisNodes.AddRange(BuildSolidarisInitialNodes(diff));
+                    state.SolidarisNodes.AddRange(BuildSolidarisInitialNodes(state.SolidarisDifficulty));
 
                 bool changed = false;
                 if (afterRun.Room is { } room)
@@ -775,7 +659,6 @@ public static partial class Client110AdvancedDungeonModule
                 {
                     liveNotice = BuildSolidarisInfoLocked(state, stateOverride: 2, now);
                 }
-                clearSeq = state.SolidarisClearCounter;
             }
 
             if (liveNotice is not null)
@@ -785,18 +668,7 @@ public static partial class Client110AdvancedDungeonModule
             }
             if (shouldReward)
             {
-                await DeliverSimpleAdvancedClearRewardsAsync(
-                    scope, context, sequence, runtime, now,
-                    dungeonId: SolidarisDungeonId,
-                    contentKey: "solidaris",
-                    sender: "索利达里斯",
-                    subject: "索利达里斯通关奖励",
-                    body: $"恭喜通关索利达里斯（{DifficultyLabel(diff)}），请查收专属通关奖励。",
-                    optionRuleContent: "seon",
-                    difficulty: diff,
-                    clearSeq: clearSeq,
-                    buildMemberItems: (_, seed) => BuildWcvOrSolidarisClearRewards(isSolidaris: true, diff, bonusMissionCompleted: false, seed),
-                    token);
+                await RecordWeeklyUsageAndRefreshAsync(scope, context, sequence, runtime, SolidarisDungeonId, isRewardClear: true, token);
             }
         }
     }
@@ -923,9 +795,8 @@ public static partial class Client110AdvancedDungeonModule
         CancellationToken token)
     {
         var ufState = scope.State;
-        uint rewardBoxId = clearedDungeonId == UnknownForestEvilDungeonId
-            ? UnknownForestEvilRewardBoxId
-            : UnknownForestNormalRewardBoxId;
+        var (rewardBoxId, rewardCount) = (runtime.Bonuses
+            ?? throw new InvalidDataException("Missing PVF forest rewards")).Forest(clearedDungeonId);
         string dungeonLabel = clearedDungeonId == UnknownForestEvilDungeonId ? "隐秘之林" : "未知之林";
         byte[]? rewardN2419 = null;
         byte[]? clearBannerN2418 = null;
@@ -951,13 +822,13 @@ public static partial class Client110AdvancedDungeonModule
                     continue;
                 memberRewards.Add(new Client110UnknownForestMemberReward(
                     slot,
-                    [new Client110UnknownForestRewardSlot(RewardType: 1, ItemId: checked((int)rewardBoxId), ItemCount: 1)]));
+                    [new Client110UnknownForestRewardSlot(RewardType: 1, ItemId: checked((int)rewardBoxId), ItemCount: checked((int)rewardCount))]));
             }
             if (memberRewards.Count == 0)
             {
                 memberRewards.Add(new Client110UnknownForestMemberReward(
                     0,
-                    [new Client110UnknownForestRewardSlot(RewardType: 1, ItemId: checked((int)rewardBoxId), ItemCount: 1)]));
+                    [new Client110UnknownForestRewardSlot(RewardType: 1, ItemId: checked((int)rewardBoxId), ItemCount: checked((int)rewardCount))]));
             }
 
             rewardN2419 = Client110AdvancedDungeonPackets.N2419UnknownForestClearReward(1u, memberRewards);
@@ -983,7 +854,7 @@ public static partial class Client110AdvancedDungeonModule
             optionRuleContent: "seon",
             difficulty: clearedDungeonId == UnknownForestEvilDungeonId ? 1 : 0,
             clearSeq: clearSeq,
-            buildMemberItems: (_, _) => [(rewardBoxId, 1u, false)],
+            buildMemberItems: (_, _) => [(rewardBoxId, rewardCount, false)],
             token);
     }
 

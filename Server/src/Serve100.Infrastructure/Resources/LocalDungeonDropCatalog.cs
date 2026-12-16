@@ -281,8 +281,7 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
                     catch(InvalidDataException) when(isClient110){}
                     if(isClient110)
                     {
-                        try{client110Epics=LocalClient110EpicDropCatalog.Prepare(_resources,_items,cancellationToken);}
-                        catch(InvalidDataException){}
+                        client110Epics=LocalClient110EpicDropCatalog.Prepare(_resources,_items,cancellationToken);
                     }
                 });
             if(areaCards is not null)snapshot=WithAreaMonsterCards(snapshot,areaCards);
@@ -766,7 +765,7 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
         }
         Append(Policy);Append(common);Append(ground);
         if(definitions.Any(definition=>LocalStormLaneRules.Supported(definition.Id)))Append(LocalStormLaneRules.RewardPolicy);
-        if(definitions.Any(definition=>LocalClient110GoldRewards.Supported(definition.Id)))Append(LocalClient110GoldRewards.GroundPolicy);
+        if(definitions.Any(definition=>definition.GoldRewardFactor is >1))Append(LocalClient110GoldRewards.GroundPolicy);
         foreach(var row in rows)Append(JsonSerializer.Serialize(row));
         foreach(var definition in definitions)Append(JsonSerializer.Serialize(new
         {
@@ -1290,7 +1289,7 @@ public sealed partial class LocalDungeonDropCatalog : ILocalDungeonDropCatalog,I
             if(extraSelected||noItems)return ApplyControls(rewards.ToImmutable(),monster.Level,run.PartyMemberCount);
             for(int channel=1;channel<=4;channel++)
             {
-                decimal equipmentRateMultiplier=snapshot.IsClient110&&channel==2?LocalClient110EpicDropCatalog.RateMultiplier:1m;
+                decimal equipmentRateMultiplier=snapshot.IsClient110&&channel==2?(snapshot.Client110Epics?.EquipmentRate??1m):1m;
                 ulong chance=native.Scale(row.Per10000[channel],native.DifficultyBonus[channel*5+difficulty],
                     native.PartyBonus[channel*4+party],native.MonsterBonus[channel*4+monsterKind],
                     (channel==2?EquipmentDropControl(snapshot,monster.Level,difficulty,run.PartyMemberCount)*equipmentRateMultiplier:1)*LocalStormLaneRules.ItemMultiplier(run),channel==2?firstMultiplier:1);
