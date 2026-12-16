@@ -1572,6 +1572,8 @@ public static class Client110QuestsCommerceModule
             }
 
             await SendAckAsync(context, Client110CommercePackets.BoxOpenOpcode, packet.Sequence, ackBody, token);
+            if (beforeAssets?.HappyPoints != assets.HappyPoints && outcome.GiftRewards.Any(r => r.Wallet?.HappyPoints > 0))
+                await SendNoticeAsync(context, Client110MallGiftPackets.CeraWalletNoticeOpcode, packet.Sequence, LocalEntryPackets.AccountWallet(assets.Cera, assets.HappyPoints), token);
             await Client110AssetsSkillsModule.ProjectOrdinaryBagDeltaAndFull110Async(context, packet.Sequence, beforeAssets, assets, token);
             await Client110AssetsSkillsModule.ProjectCommonInventoryChange110Async(context, packet.Sequence, beforeAssets, assets, token,
                 force: outcome.RefreshCommonInventory);
@@ -1614,6 +1616,8 @@ public static class Client110QuestsCommerceModule
                 {
                     if (reward.Wallet is { } wallet)
                     {
+                        if (wallet.HappyPoints > 0)
+                            rewards.Add(new Client110BoxReward(reward.TemplateId, reward.Count, 0, 0));
                         if (wallet.Gold > 0)
                             rewards.Add(new Client110BoxReward(0, (uint)wallet.Gold, 0, 0));
                         if (wallet.Coin > 0)

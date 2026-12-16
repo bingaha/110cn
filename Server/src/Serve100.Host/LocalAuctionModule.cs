@@ -322,7 +322,7 @@ public sealed partial class LocalAuctionModule(ILocalAuctionStore auctions,ILoca
                 frames.Add(Frame(0,13,sequence,Client110AssetsSkillsModule.WeiyangOddBagPacket110(assets)));
                 frames.Add(Frame(0,13,sequence,Client110AssetsSkillsModule.WeiyangCompassBagPacket110(assets)));
             }
-            frames.Add(Frame(0,53,sequence,LocalEntryPackets.AccountWallet(assets.Cera)));
+            frames.Add(Frame(0,53,sequence,LocalEntryPackets.AccountWallet(assets.Cera,assets.HappyPoints)));
         }
         if(participant.Account.Selected is {} selected&&selected.Id==mailCharacter)
             frames.Add(Frame(0,99,sequence,LocalMailPackets.AlarmCount(LocalMailboxRules.Project(selected.Gameplay.Mailbox).Unread)));

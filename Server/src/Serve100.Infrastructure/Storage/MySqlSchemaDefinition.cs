@@ -324,6 +324,15 @@ internal static partial class MySqlSchemaDefinition
               CONSTRAINT `local_account_premium_chk_2` CHECK ((`expires_at` between 1 and 253402300799))
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
             """),
+        new("local_happy_points", """
+            CREATE TABLE `local_happy_points` (
+              `account` varbinary(16) NOT NULL,
+              `balance` int NOT NULL,
+              PRIMARY KEY (`account`),
+              CONSTRAINT `fk_happy_points_account` FOREIGN KEY (`account`) REFERENCES `local_entry_accounts` (`account`),
+              CONSTRAINT `local_happy_points_chk_1` CHECK ((`balance` >= 0))
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
+            """),
         new("local_cash_purchases", """
             CREATE TABLE `local_cash_purchases` (
               `account` varbinary(16) NOT NULL,

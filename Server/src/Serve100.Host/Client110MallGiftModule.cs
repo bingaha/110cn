@@ -491,7 +491,7 @@ public static partial class Client110MallGiftModule
 
         // 1. CERA wallet (N53, 13B) + Mileage snapshot (N413, 13B)
         await SendNoticeAsync(effectiveContext, Client110MallGiftPackets.CeraWalletNoticeOpcode, packet.Sequence,
-            LocalEntryPackets.AccountWallet(cera), token);
+            LocalEntryPackets.AccountWallet(cera,assets?.HappyPoints ?? account.HappyPoints), token);
         await SendNoticeAsync(effectiveContext, Client110MallGiftPackets.MileageNoticeOpcode, packet.Sequence,
             LocalMileagePackets.Snapshot(mileage.Balance, mileage.ByCashshop, mileage.Today), token);
 

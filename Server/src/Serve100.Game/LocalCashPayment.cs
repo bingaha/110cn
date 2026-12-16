@@ -1,5 +1,30 @@
 namespace Serve100.Game;
 
+public sealed partial record LocalAccountSnapshot
+{
+    public long HappyPoints {get;init;}
+}
+
+public static class LocalHappyPoints
+{
+    public const uint TemplateId=2681917;
+
+    public static bool Paid(LocalAssetsSnapshot before,LocalAssetsSnapshot next)
+        =>next.Cera<=before.Cera && next.HappyPoints<=before.HappyPoints
+            && (next.Cera<before.Cera || next.HappyPoints<before.HappyPoints);
+
+    public static LocalWalletChange Payment(LocalAssetsSnapshot before,long total,long eligible)
+    {
+        if(total<0 || eligible<0 || eligible>total || before.HappyPoints is <0 or >int.MaxValue)
+            throw new InvalidDataException("Invalid purchase payment");
+        long points=Math.Min(before.HappyPoints,eligible);
+        return new(Cera:points-total,HappyPoints:-points);
+    }
+
+    public static LocalWalletChange Payment(LocalAssetsSnapshot before,LocalCashOffer offer)
+        =>Payment(before,offer.Cera,offer.CeraOnly?0:offer.Cera);
+}
+
 public static class LocalCashPaymentRules
 {
     public static void RequireOffer(LocalCashOffer offer)

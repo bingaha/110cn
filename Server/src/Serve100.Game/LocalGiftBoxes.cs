@@ -176,7 +176,7 @@ public static partial class LocalGiftBoxRules
             {
                 if(!ValidWalletReward(reward,balance))
                     throw new InvalidDataException("Gift virtual reward is not a verified wallet grant");
-                wallet=wallet with {Gold=checked(wallet.Gold+balance.Gold),Coin=checked(wallet.Coin+balance.Coin)};
+                wallet=wallet with {HappyPoints=checked(wallet.HappyPoints+balance.HappyPoints),Gold=checked(wallet.Gold+balance.Gold),Coin=checked(wallet.Coin+balance.Coin)};
             }
             else if(reward.SpecialProduct is {} product)
             {
@@ -333,6 +333,11 @@ public static partial class LocalGiftBoxRules
         return expires;
     }
     private static bool ValidWalletReward(LocalGiftBoxReward reward,LocalWalletChange wallet)
-        =>reward.Count>0 && wallet.Cera==0 && (reward.TemplateId==0 && wallet.Gold==reward.Count && wallet.Coin==0
-            || reward.TemplateId==1 && wallet.Coin==reward.Count && wallet.Gold==0);
+        =>reward.Count>0 && wallet== (reward.TemplateId switch
+        {
+            0 => new LocalWalletChange(Gold:reward.Count),
+            1 => new LocalWalletChange(Coin:reward.Count),
+            LocalHappyPoints.TemplateId => new LocalWalletChange(HappyPoints:reward.Count),
+            _ => null
+        });
 }

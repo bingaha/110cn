@@ -1,5 +1,7 @@
 # 存储与事务
 
+MySQL 格式 16 增加账号表 `local_happy_points`，存放非负的欢乐代币券余额。无记录时读取为零。发券和消费随账号资产版本、点券、背包同事务提交。现有格式 15 库须停服并备份后，通过已有维护入口升级到 16 再启动新服务端。升级不转换已有背包材料，不重放历史开箱。
+
 S9A1 服务端使用 MySQL 8.4 与 InnoDB。Host 通过 [MySqlStateStore](../../Server/src/Serve100.Infrastructure/Storage/MySqlStateStore.cs) 接入存储。[连接工厂](../../Server/src/Serve100.Infrastructure/Storage/MySqlConnectionFactory.cs)核对 MySQL 版本、实例 UUID 和 schema，并统一会话的 UTC 时区和锁等待设置。连接串由本机环境注入，发布包提供配置模板。
 
 职业存储使用 `format_version=13`：角色表允许职业 0～16，与 110CN 弓箭手入口一致；职业 17 及以上仍拒绝，100 版本的业务准入不变。停服备份后经 `--upgrade-cloud-database`（本地模块用 `--upgrade-local-database`）升级，仅将精确旧表的职业 CHECK 从 0～15 扩展至 0～16，保留全部角色及存档字节。原子 ALTER 后可重试，完整结构核验通过才发布版本；未知结构漂移拒绝。Host 与云网关共用存储身份和格式校验，升级时须同步构建、部署两者及其存储依赖。旧程序不支持格式 13，不能只换回旧 DLL；回退须按离线维护合同处理配套备份与升级后的玩家写入。

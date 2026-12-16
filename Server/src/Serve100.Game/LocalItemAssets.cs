@@ -162,7 +162,7 @@ public static class LocalTitleEnchantCore
 public sealed record LocalAssetGrant(LocalItemTemplate Template,uint Count,LocalItemAttributes Attributes,
     ImmutableArray<byte> Raw119=default,ImmutableArray<byte> Detail=default,Guid PreserveIdentity=default);
 public sealed record LocalAssetDebit(Guid InstanceId,uint Count,LocalItemAsset? Expected=null);
-public sealed record LocalWalletChange(long Gold=0,long Coin=0,long Cera=0);
+public sealed record LocalWalletChange(long Gold=0,long Coin=0,long Cera=0,long HappyPoints=0);
 // Each business supplies its own stable source identity and full input/result, never a frame sequence.
 public sealed record LocalRewardReceipt(string Key,string Input,string Result,long Revision=0)
 {
@@ -401,7 +401,7 @@ public static class LocalItemRules
     }
     public static bool SameAssets(LocalAssetsSnapshot a,LocalAssetsSnapshot b)
     {
-        if(!(a.UniqueAvatarGauge==b.UniqueAvatarGauge && a.Gold==b.Gold && a.AccountCargoGold==b.AccountCargoGold && a.Coin==b.Coin && a.Cera==b.Cera && a.Mileage==b.Mileage && a.Summer2021==b.Summer2021 && LocalBackgroundRules.Same(a.Backgrounds,b.Backgrounds)
+        if(!(a.UniqueAvatarGauge==b.UniqueAvatarGauge && a.Gold==b.Gold && a.AccountCargoGold==b.AccountCargoGold && a.Coin==b.Coin && a.HappyPoints==b.HappyPoints && a.Cera==b.Cera && a.Mileage==b.Mileage && a.Summer2021==b.Summer2021 && LocalBackgroundRules.Same(a.Backgrounds,b.Backgrounds)
         && SameCashPurchases(a,b) && LocalEpicBookRules.Same(a,b) && LocalOculusGuideBindingRules.Same(a,b) && a.Premium==b.Premium && a.TreasureGauge==b.TreasureGauge && a.RentalPoints==b.RentalPoints
         && LocalFateExchangeRules.Same(a.Exchange,b.Exchange) && a.PendingExchange==b.PendingExchange
         && a.AccountRevision==b.AccountRevision && a.PersonalCargoCapacity==b.PersonalCargoCapacity && a.ExtendedPersonalCargoCapacity==b.ExtendedPersonalCargoCapacity && a.AccountCargoCapacity==b.AccountCargoCapacity
@@ -705,7 +705,7 @@ public static class LocalAssetMutations
         LocalAssetsSnapshot Complete(LocalAssetsSnapshot next)
         {
             static long Balance(long value,long delta,long maximum){long next=checked(value+delta);return next>=0&&next<=maximum?next:throw new InvalidDataException("Wallet funds are insufficient or overflow");}
-            next=next with {Gold=Balance(before.Gold,wallet.Gold,uint.MaxValue),Coin=Balance(before.Coin,wallet.Coin,uint.MaxValue),Cera=Balance(before.Cera,wallet.Cera,int.MaxValue)};
+            next=next with {Gold=Balance(before.Gold,wallet.Gold,uint.MaxValue),Coin=Balance(before.Coin,wallet.Coin,uint.MaxValue),HappyPoints=Balance(before.HappyPoints,wallet.HappyPoints,int.MaxValue),Cera=Balance(before.Cera,wallet.Cera,int.MaxValue)};
             if(receipt is not null)
             {
                 if(string.IsNullOrWhiteSpace(receipt.Key)||receipt.Key.Length>256||!LocalRewardReceiptRules.BoundedInput(receipt.Key,receipt.Input)||receipt.Result.Length>65536)

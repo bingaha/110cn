@@ -523,6 +523,8 @@ public static partial class Client110MallGiftModule
             {
                 if (reward.Wallet is { } wallet)
                 {
+                    if (wallet.HappyPoints > 0)
+                        rewards.Add(new Client110BoxReward(reward.TemplateId, reward.Count, 0, 0));
                     if (wallet.Gold > 0)
                         rewards.Add(new Client110BoxReward(0, (uint)wallet.Gold, 0, 0));
                     if (wallet.Coin > 0)

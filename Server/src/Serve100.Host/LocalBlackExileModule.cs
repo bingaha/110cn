@@ -402,7 +402,7 @@ public sealed class LocalBlackExileModule(LocalPartyWorld world,LocalExileCoordi
             if(!worn.IsDefaultOrEmpty)
                 await context.SendAsync(Frame(0,14,sequence,
                     Client110AssetsPackets.OrdinaryWornDelta(worn.Select(LocalAssetsModule.ItemView).ToArray())),token);
-            await context.SendAsync(Frame(0,53,sequence,LocalEntryPackets.AccountWallet(assets.Cera)),token);
+            await context.SendAsync(Frame(0,53,sequence,LocalEntryPackets.AccountWallet(assets.Cera,assets.HappyPoints)),token);
             return;
         }
         foreach(var packet in LocalAssetsModule.GameplayPackets(assets,character:account.Selected,context:context))

@@ -12,7 +12,7 @@ internal sealed partial class MySqlStateStore : ILocalAssetsStore, ILocalMedalGe
     public ValueTask<IPreparedLocalAssetsWrite> PrepareAssetsAsync(LocalAccountSnapshot expected,
         LocalAssetsSnapshot before,LocalAssetsSnapshot next,CancellationToken token)
     {
-        if(next.AccountCargoGold!=before.AccountCargoGold||next.Gold!=before.Gold||next.Coin!=before.Coin||next.Cera!=before.Cera||next.Mileage!=before.Mileage||next.Summer2021!=before.Summer2021||!LocalBackgroundRules.Same(next.Backgrounds,before.Backgrounds)||next.Receipts!=before.Receipts||!LocalItemRules.SameCashPurchases(before,next)
+        if(next.AccountCargoGold!=before.AccountCargoGold||next.Gold!=before.Gold||next.Coin!=before.Coin||next.HappyPoints!=before.HappyPoints||next.Cera!=before.Cera||next.Mileage!=before.Mileage||next.Summer2021!=before.Summer2021||!LocalBackgroundRules.Same(next.Backgrounds,before.Backgrounds)||next.Receipts!=before.Receipts||!LocalItemRules.SameCashPurchases(before,next)
             ||!LocalOculusGuideBindingRules.Same(before,next))
             throw new InvalidDataException("Inventory move cannot change a wallet or receipt");
         if(next.PersonalCargoCapacity!=before.PersonalCargoCapacity || next.ExtendedPersonalCargoCapacity!=before.ExtendedPersonalCargoCapacity || next.AccountCargoCapacity!=before.AccountCargoCapacity || next.BagExpansion!=before.BagExpansion)
@@ -686,7 +686,7 @@ internal sealed partial class MySqlStateStore : ILocalAssetsStore, ILocalMedalGe
             var materialized=deathScope!=DeathReadScope.Full?next:
                 LocalItemRules.WithItems(next,LocalItemRules.All(next).Select(x=>x.InstanceId==Guid.Empty?x with {InstanceId=Allocate()}:x));
             long revision=checked(before.Revision+1);
-            bool shared=!LocalEpicBookRules.Same(next,before)||next.RentalPoints!=before.RentalPoints||next.AccountCargoGold!=before.AccountCargoGold||next.UniqueAvatarGauge!=before.UniqueAvatarGauge||next.Cera!=before.Cera||next.Mileage!=before.Mileage||next.Summer2021!=before.Summer2021||!LocalBackgroundRules.Same(next.Backgrounds,before.Backgrounds)||next.Premium!=before.Premium||next.TreasureGauge!=before.TreasureGauge||next.AccountCargoCapacity!=before.AccountCargoCapacity||!LocalItemRules.SameSharedAssets(before,next)||!LocalItemRules.SameCashPurchases(before,next)||!LocalOculusGuideBindingRules.Same(before,next);
+            bool shared=!LocalEpicBookRules.Same(next,before)||next.RentalPoints!=before.RentalPoints||next.AccountCargoGold!=before.AccountCargoGold||next.UniqueAvatarGauge!=before.UniqueAvatarGauge||next.HappyPoints!=before.HappyPoints||next.Cera!=before.Cera||next.Mileage!=before.Mileage||next.Summer2021!=before.Summer2021||!LocalBackgroundRules.Same(next.Backgrounds,before.Backgrounds)||next.Premium!=before.Premium||next.TreasureGauge!=before.TreasureGauge||next.AccountCargoCapacity!=before.AccountCargoCapacity||!LocalItemRules.SameSharedAssets(before,next)||!LocalItemRules.SameCashPurchases(before,next)||!LocalOculusGuideBindingRules.Same(before,next);
             materialized=materialized with {Revision=revision,LastMove=next.LastMove,
                 AccountRevision=shared?checked(before.AccountRevision+1):before.AccountRevision};
             var completeGrants=LocalAssetMutations.Granted(before,materialized);
@@ -884,6 +884,15 @@ internal sealed partial class MySqlStateStore : ILocalAssetsStore, ILocalMedalGe
                 wallet.Parameters.AddWithValue("@gauge",(long)materialized.TreasureGauge);wallet.Parameters.AddWithValue("@oldGauge",(long)before.TreasureGauge);
                 wallet.Parameters.AddWithValue("@before",before.Cera);wallet.Parameters.AddWithValue("@owner",OwnerBytes(expected.OwnerGuid));wallet.Parameters.AddWithValue("@epoch",expected.Epoch);
                 if(await wallet.ExecuteNonQueryAsync(token)!=1)throw new LocalEntryLeaseException();
+            }
+            if(materialized.HappyPoints!=before.HappyPoints)
+            {
+                using var points=db.CreateCommand();
+                points.Transaction=transaction;
+                points.CommandText="INSERT INTO local_happy_points(account,balance) VALUES(@account,@balance) ON DUPLICATE KEY UPDATE balance=@balance";
+                points.Parameters.AddWithValue("@account",expected.Account);
+                points.Parameters.AddWithValue("@balance",materialized.HappyPoints);
+                await points.ExecuteNonQueryAsync(token);
             }
             foreach(var purchase in materialized.CashPurchases.Where(p=>before.CashPurchases.GetValueOrDefault(p.Key)!=p.Value))
             {

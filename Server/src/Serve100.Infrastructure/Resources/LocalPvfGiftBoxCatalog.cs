@@ -236,6 +236,7 @@ public sealed class LocalPvfGiftBoxCatalog
                     var parsed=Parse(template,text,(target,count,forcedReason)=>
                     {
                         if(forcedReason is not null)return new(target,count,null,forcedReason);
+                        if(_resources.BudgetPolicy.IsClient110 && target==LocalHappyPoints.TemplateId)return new(target,count,null){Wallet=new(HappyPoints:count)};
                         if(target==0)return new(target,count,null){Wallet=new(Gold:count)};
                         if(target==1)return new(target,count,null){Wallet=new(Coin:count)};
                         if(target==2)return new(target,count,null,"Gift virtual reward requires its verified wallet policy");

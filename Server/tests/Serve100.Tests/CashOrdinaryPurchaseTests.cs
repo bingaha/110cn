@@ -40,6 +40,7 @@ internal static class CashOrdinaryPurchaseTests
     }
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
+        yield return("Happy points box credit and mixed CERA checkout",CommerceIntegrationTests.HappyPointsCheckout);
         yield return("Ordinary cash acquisition qualifies native rows without a use handler and retains all purchase exclusions",Resources);
         yield return("Ordinary cash source NPC purchase metadata requires complete materials and one verified account policy",NpcMetadata);
     }

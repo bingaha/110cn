@@ -30,7 +30,7 @@ public static partial class Client110MallGiftModule
                 var account = context.Session.Snapshot.Get<LocalAccountSnapshot>();
                 long cera = assets?.Cera ?? account?.Cera ?? 0;
                 await SendNoticeAsync(context, Client110MallGiftPackets.CeraWalletNoticeOpcode, packet.Sequence,
-                    LocalEntryPackets.AccountWallet(cera), token);
+                    LocalEntryPackets.AccountWallet(cera,assets?.HappyPoints ?? account?.HappyPoints ?? 0), token);
             }
 
             return result;
@@ -129,7 +129,7 @@ public static partial class Client110MallGiftModule
 
             // Wallet N53 (13B) + Mileage N413 (13B)
             await SendNoticeAsync(effectiveContext, Client110MallGiftPackets.CeraWalletNoticeOpcode, packet.Sequence,
-                LocalEntryPackets.AccountWallet(assets.Cera), token);
+                LocalEntryPackets.AccountWallet(assets.Cera,assets.HappyPoints), token);
             await SendNoticeAsync(effectiveContext, Client110MallGiftPackets.MileageNoticeOpcode, packet.Sequence,
                 LocalMileagePackets.Snapshot(assets.Mileage.Balance, assets.Mileage.ByCashshop, assets.Mileage.Today), token);
 

@@ -238,6 +238,7 @@ internal sealed partial class MySqlStateStore
             TreasureGauge = checked((uint)reader.GetInt64(6)),
             UniqueAvatarGauge = checked((int)reader.GetInt64(7)),
             Cera = account.Cera,
+            HappyPoints=account.HappyPoints,
             Mileage=account.Mileage,
             Summer2021=account.Summer2021,
             Backgrounds=account.Backgrounds,

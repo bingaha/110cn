@@ -615,7 +615,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     if(cashOffers.Any(offer=>offer.TargetAvatarExpansion!=0))
                     {
                         if(cashLines.Length!=1)throw new InvalidDataException("Avatar capacity requires its single next-stage purchase");
-                        if(before.Cera<cashOffers[0].Cera)return Failure(LocalCommerceStatus.Rejected,"Insufficient CERA",11);
+                        if(before.Cera < -LocalHappyPoints.Payment(before,cashOffers[0]).Cera)return Failure(LocalCommerceStatus.Rejected,"Insufficient CERA",11);
                         var avatarCapacity=LocalCashAvatarCapacityRules.PlanPurchase(account,before,cashOffers[0]);
                         nextCharacter=avatarCapacity.Character;next=LocalCashCartRules.ApplyMileageAward(before,avatarCapacity.Assets,cashOffers[0],catalog);status=LocalCommerceStatus.CashBought;break;
                     }
@@ -633,26 +633,26 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     if(cashOffers.Any(offer=>offer.TargetAccountCargoCapacity!=0))
                     {
                         if(cashLines.Length!=1)throw new InvalidDataException("Account cargo expansion requires its single next-stage purchase");
-                        if(before.Cera<cashOffers[0].Cera)return Failure(LocalCommerceStatus.Rejected,"Insufficient CERA",11);
+                        if(before.Cera < -LocalHappyPoints.Payment(before,cashOffers[0]).Cera)return Failure(LocalCommerceStatus.Rejected,"Insufficient CERA",11);
                         next=LocalCashCartRules.ApplyMileageAward(before,LocalCashAccountCargoRules.PlanPurchase(account,before,cashOffers[0]),cashOffers[0],catalog);status=LocalCommerceStatus.CashBought;break;
                     }
                     if(cashOffers.Any(offer=>offer.TargetPersonalCargoCapacity!=0))
                     {
                         if(cashLines.Length!=1)throw new InvalidDataException("Personal cargo expansion requires its single next-stage purchase");
-                        if(before.Cera<cashOffers[0].Cera)return Failure(LocalCommerceStatus.Rejected,"Insufficient CERA",11);
+                        if(before.Cera < -LocalHappyPoints.Payment(before,cashOffers[0]).Cera)return Failure(LocalCommerceStatus.Rejected,"Insufficient CERA",11);
                         next=LocalCashCartRules.ApplyMileageAward(before,LocalCashCargoRules.PlanPurchase(account,before,cashOffers[0]),cashOffers[0],catalog);status=LocalCommerceStatus.CashBought;break;
                     }
                     if(cashOffers.Any(offer=>offer.TargetExtendedPersonalCargoCapacity!=0))
                     {
                         if(cashLines.Length!=1)throw new InvalidDataException("Extended personal cargo expansion requires its single next-stage purchase");
-                        if(before.Cera<cashOffers[0].Cera)return Failure(LocalCommerceStatus.Rejected,"Insufficient CERA",11);
+                        if(before.Cera < -LocalHappyPoints.Payment(before,cashOffers[0]).Cera)return Failure(LocalCommerceStatus.Rejected,"Insufficient CERA",11);
                         next=LocalCashCartRules.ApplyMileageAward(before,LocalCashCargoRules.PlanExtendedPurchase(account,before,cashOffers[0]),cashOffers[0],catalog);status=LocalCommerceStatus.CashBought;break;
                     }
                     if(cashOffers.Any(offer=>offer.TargetBagExpansion!=0))
                     {
                         if(cashLines.Length!=1)throw new InvalidDataException("Inventory expansion requires its single-stage purchase");
                         var cashOffer=cashOffers[0];
-                        if(before.Cera<cashOffer.Cera)return Failure(LocalCommerceStatus.Rejected,"Insufficient CERA",11);
+                        if(before.Cera < -LocalHappyPoints.Payment(before,cashOffer).Cera)return Failure(LocalCommerceStatus.Rejected,"Insufficient CERA",11);
                         next=LocalCashCartRules.ApplyMileageAward(before,LocalInventoryExpansionRules.PlanPurchase(account,before,cashOffer),cashOffer,catalog);status=LocalCommerceStatus.CashBought;break;
                     }
                     var cartPlan=LocalCashCartRules.Plan(account,before,cashLines,purchaseTime,catalog,templates,avatars,skills:skills);
@@ -661,7 +661,7 @@ public sealed class LocalCommerceExecutor(ILocalAssetsStore store,ILocalCommerce
                     if(cashOffers.Any(offer=>offer.SkillStyle is not null))
                         skillStylePurchase=new(cashLines,purchaseTime,cartPlan.QualitySeeds);
                     if(premiumPurchase is not null)premiumPurchase=premiumPurchase with {QualitySeeds=cartPlan.QualitySeeds};
-                    if(next.Cera==before.Cera&&!cashOffers.Any(offer=>offer.MileageOnly)&&!LocalItemRules.SameCashPurchases(before,next))
+                    if(next.HappyPoints==before.HappyPoints&&next.Cera==before.Cera&&!cashOffers.Any(offer=>offer.MileageOnly)&&!LocalItemRules.SameCashPurchases(before,next))
                         freePurchase=new(cashLines,purchaseTime);
                     status=LocalCommerceStatus.CashBought;break;
                 case LocalSellCommand traceSale when catalog.ValorTraceTrade?.IsGoldExchange(before,traceSale) == true:

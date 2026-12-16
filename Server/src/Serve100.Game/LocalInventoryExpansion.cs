@@ -19,8 +19,8 @@ public static class LocalInventoryExpansionRules
             || before.BagExpansion+8!=target || offer.TargetAvatarExpansion!=0 || offer.TargetPersonalCargoCapacity!=0 || offer.TargetExtendedPersonalCargoCapacity!=0
             || offer.TargetAccountCargoCapacity!=0 || offer.NameTag is not null)
             throw new InvalidDataException("Inventory expansion requires the next matched character stage");
-        if(before.Cera<offer.Cera)throw new InvalidDataException("Insufficient CERA");
+        if(before.Cera < -LocalHappyPoints.Payment(before,offer).Cera)throw new InvalidDataException("Insufficient CERA");
         // No transient coupon or new identity is manufactured for a cash service.
-        return LocalAssetMutations.PlanChange(account,before,[],[],new(Cera:-(long)offer.Cera)) with {BagExpansion=target};
+        return LocalAssetMutations.PlanChange(account,before,[],[],LocalHappyPoints.Payment(before,offer)) with {BagExpansion=target};
     }
 }

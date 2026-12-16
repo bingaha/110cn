@@ -261,6 +261,8 @@ public static partial class Client110MallGiftModule
         LocalAssetsSnapshot? beforeAssets = null)
     {
         await Client110AssetsSkillsModule.ProjectOrdinaryBagChange110Async(context, seq, beforeAssets, assets, token);
+        if (beforeAssets?.HappyPoints != assets.HappyPoints && outcome.GiftRewards.Any(r => r.Wallet?.HappyPoints > 0))
+            await SendNoticeAsync(context, Client110MallGiftPackets.CeraWalletNoticeOpcode, seq, LocalEntryPackets.AccountWallet(assets.Cera, assets.HappyPoints), token);
         await Client110AssetsSkillsModule.ProjectWeiyangInventoryChanges110Async(context, seq, beforeAssets, assets, token);
 
         if (outcome.RefreshPersonalCargo && assets.PersonalCargoCapacity > 0)

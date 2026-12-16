@@ -71,6 +71,9 @@ public sealed partial class LocalCommerceCatalog
         "material","community item"
     ];
 
+    private readonly HashSet<uint> _ceraOnly=[];
+    public bool RequiresCera(uint templateId)=>_ceraOnly.Contains(templateId);
+
     private void PrepareClient110CashCatalog(HashSet<uint> supported)
     {
         string? script=_resources.OptionalText("etc/(r)cerashop.etc");
@@ -79,6 +82,8 @@ public sealed partial class LocalCommerceCatalog
             Client110CashTemplates=_client110CashTemplates.Values.ToImmutableArray();
             return;
         }
+        foreach(var id in CommerceResourceTexts.Numbers(CommerceResourceTexts.Block(script,"buy only cera")))
+            if(id>0 && id<=uint.MaxValue)_ceraOnly.Add((uint)id);
         var packageTemplates=new HashSet<uint>();
         foreach(var offer in _cash.Values)
             if(IsCashPackageStackable(offer.TemplateId))packageTemplates.Add(offer.TemplateId);

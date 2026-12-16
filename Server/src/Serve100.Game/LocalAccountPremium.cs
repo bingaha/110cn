@@ -93,7 +93,7 @@ public static class LocalPremiumRules
         var quote=Quote(account,before,purchase,catalog,null);
         if(purchase.Lines.Any(line=>!line.Ordinary||catalog.ResolveCash(account.Selected!,line.Commodity) is {Premium:null,CharacterSlot:null}))
             throw new InvalidDataException("Mixed premium carts require the complete commerce item plan");
-        return before with {Gold=before.Gold-quote.Gold,Cera=before.Cera-quote.Cera,Premium=quote.Premium,LastMove=null};
+        return before with {Gold=before.Gold-quote.Gold,Cera=before.Cera-quote.Cera,HappyPoints=before.HappyPoints-quote.Points,Premium=quote.Premium,LastMove=null};
     }
     /// <summary>
     /// 契约道具开启：按天数累加到账号到期时间。
@@ -146,7 +146,7 @@ public static class LocalPremiumRules
             templates??EmptyTemplates.Instance,avatars,purchase.QualitySeeds);
         var expectedPremium=plan.ContractGrant is null ? quote.Premium : plan.Assets.Premium;
         if(character.Id!=account.Selected!.Id||next.Premium!=expectedPremium||next.Gold!=before.Gold-quote.Gold
-            ||next.Cera!=before.Cera-quote.Cera||next.Coin!=before.Coin+quote.Coins)
+            ||next.HappyPoints!=before.HappyPoints-quote.Points||next.Cera!=before.Cera-quote.Cera||next.Coin!=before.Coin+quote.Coins)
             throw new InvalidDataException("Premium cart must commit all quoted payments and the exact account deadline together");
         if(!LocalItemRules.SameAssets(plan.Assets,next)
             ||!LocalAssetsRules.SameAccountFacts(account with {Selected=plan.Character},account with {Selected=character}))
@@ -154,13 +154,13 @@ public static class LocalPremiumRules
     }
     private sealed class EmptyTemplates:ILocalItemTemplates
     {internal static EmptyTemplates Instance { get; }=new();public LocalItemTemplate? Get(uint id)=>null;}
-    private static (LocalAccountPremium Premium,long Gold,long Cera,long Coins) Quote(LocalAccountSnapshot account,
+    private static (LocalAccountPremium Premium,long Gold,long Cera,long Coins,long Points) Quote(LocalAccountSnapshot account,
         LocalAssetsSnapshot before,LocalPremiumPurchase purchase,ILocalCommerceCatalog catalog,ILocalCashAvatarCatalog? avatars)
     {
         LocalAssetsRules.Validate(before,account);
         if(purchase.Lines.IsDefaultOrEmpty||purchase.Lines.Length>255||purchase.PurchasedAt.ToUnixTimeSeconds()<=0)
             throw new InvalidDataException("Premium cart or purchase time is invalid");
-        var premium=before.Premium;long gold=0,cera=0,coins=0;bool changed=false;
+        var premium=before.Premium;long eligible=0,gold=0,cera=0,coins=0;bool changed=false;
         foreach(var line in purchase.Lines)
         {
             if(line is null)throw new InvalidDataException("Premium cart row is absent");
@@ -173,6 +173,7 @@ public static class LocalPremiumRules
                 if(avatar.Commodity!=line.Commodity||avatar.AvatarFlag!=line.AvatarFlag||avatar.AbilityId!=line.AbilityId||avatar.PurchaseModel!=line.PurchaseModel)
                     throw new InvalidDataException("Premium mixed avatar quote identity changed");
                 cera=checked(cera+avatar.Cera);
+                if(!catalog.RequiresCera(avatar.Template.TemplateId))eligible=checked(eligible+avatar.Cera);
                 if(avatar.Cera>0&&catalog.PurchaseMileage(avatar.Commodity,avatar.Cera)>0)changed=true;
                 continue;
             }
@@ -182,6 +183,7 @@ public static class LocalPremiumRules
             if(offer.Commodity!=line.Commodity||offer.Count==0||!offer.MileageOnly&&!offer.NativeFreePointOnly&&(offer.Cera==0&&offer.Gold==0||offer.Cera!=0&&offer.Gold!=0))
                 throw new InvalidDataException("Premium cart quote identity or payment changed");
             gold=checked(gold+offer.Gold);cera=checked(cera+offer.Cera);
+            if(!offer.CeraOnly)eligible=checked(eligible+offer.Cera);
             if(offer.RevivalCoins)coins=checked(coins+offer.Count);
             if(offer.CharacterSlot is not null)
             {
@@ -197,8 +199,9 @@ public static class LocalPremiumRules
             if(line.CouponTemplate!=0||line.CouponSlot!=0)throw new InvalidDataException("Premium coupon is unsupported");
             RequireOffer(offer);premium=Extend(premium,offer.Premium,purchase.PurchasedAt);changed=true;
         }
-        if(!changed||before.Gold<gold||before.Cera<cera)throw new InvalidDataException("Premium cart lacks an entitlement or complete payment");
-        return(premium,gold,cera,coins);
+        var payment=LocalHappyPoints.Payment(before,cera,eligible);
+        if(!changed||before.Gold<gold||before.Cera < -payment.Cera)throw new InvalidDataException("Premium cart lacks an entitlement or complete payment");
+        return(premium,gold,-payment.Cera,coins,-payment.HappyPoints);
     }
     public static void ValidateNewWear(LocalAccountSnapshot account,LocalAssetsSnapshot before,LocalCharacter character,LocalAssetsSnapshot next)
     {

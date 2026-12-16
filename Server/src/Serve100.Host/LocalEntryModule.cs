@@ -932,7 +932,7 @@ public sealed class LocalEntryModule(ILocalEntryStore store, byte[] channelScrip
                     ?Client110EntryPackets.Roster(views,capacity)
                     :LocalEntryPackets.Roster(views,capacity));
             }
-            ValueTask Wallet()=>Notice(53,LocalEntryPackets.AccountWallet(state.Cera));
+            ValueTask Wallet()=>Notice(53,LocalEntryPackets.AccountWallet(state.Cera,state.HappyPoints));
             ValueTask Sync()=>Reply(packet.Opcode,packet.Opcode==143
                 ?LocalEntryPackets.BootstrapAccepted()
                 :context.Client110Bridge?Client110EntryPackets.SyncAccepted():LocalEntryPackets.SyncAccepted());

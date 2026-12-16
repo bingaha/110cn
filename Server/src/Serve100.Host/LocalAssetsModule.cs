@@ -351,7 +351,7 @@ public static class LocalAssetsModule
         LocalCharacter? character=null,IReadOnlyDictionary<uint,uint>? characterLimits=null,IReadOnlyDictionary<uint,LocalCashPurchasePolicy>? cashPolicies=null,
         IReadOnlyDictionary<uint,LocalCashPurchasePolicy>? characterPolicies=null,RouteContext? context=null)
     {
-        var packets=new List<(ushort,byte[])>{(13,BagPacket(assets)),(14,WornPacket(assets)),(53,LocalEntryPackets.AccountWallet(assets.Cera))};
+        var packets=new List<(ushort,byte[])>{(13,BagPacket(assets)),(14,WornPacket(assets)),(53,LocalEntryPackets.AccountWallet(assets.Cera,assets.HappyPoints))};
         packets.Add((413,LocalMileagePackets.Snapshot(assets.Mileage.Balance,assets.Mileage.ByCashshop,assets.Mileage.Today)));
         if(!assets.EpicPieces.IsEmpty)packets.Add((LocalEpicBookPackets.Opcode,LocalEpicBookPackets.Snapshot(assets.EpicPieces)));
         if(character is not null&&assets.Items.Any(row=>row.Location==7))

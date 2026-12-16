@@ -72,8 +72,8 @@ public static partial class LocalAssetsRules
             || next.AccountRevision!=before.AccountRevision)
             throw new InvalidDataException("Gameplay mutation changes unrelated character facts or revision");
         if(next.BagExpansion!=before.BagExpansion
-            && (next.BagExpansion!=before.BagExpansion+8 || next.BagExpansion>24 || next.Cera>=before.Cera
-                || !LocalItemRules.SameAssets(before,next with {Cera=before.Cera,BagExpansion=before.BagExpansion})
+            && (next.BagExpansion!=before.BagExpansion+8 || next.BagExpansion>24 || !LocalHappyPoints.Paid(before,next)
+                || !LocalItemRules.SameAssets(before,next with {HappyPoints=before.HappyPoints,Cera=before.Cera,BagExpansion=before.BagExpansion})
                 || character.Level!=previous.Level || character.State!=previous.State
                 || !character.Stats.Values.OrderBy(p=>p.Key).SequenceEqual(previous.Stats.Values.OrderBy(p=>p.Key))
                 || !LocalItemRules.SameProfile(character.Gameplay,previous.Gameplay)))
@@ -82,7 +82,7 @@ public static partial class LocalAssetsRules
         if(before.CashPurchases.Any(p=>!next.CashPurchases.TryGetValue(p.Key,out var current) || current.PeriodStart<p.Value.PeriodStart
                 || current.PeriodStart==p.Value.PeriodStart && current.Count<p.Value.Count && !(npcPurchase is not null&&LocalNpcPurchaseRules.IsCounter(p.Key)))
             || next.CashPurchases.Any(p=>p.Key==0 || (LocalNpcPurchaseRules.IsCounter(p.Key)?p.Value.Count>int.MaxValue:p.Value.Count==0) || p.Value.PeriodStart<0)
-            || !LocalItemRules.SameCashPurchases(before,next) && next.Cera>=before.Cera && freePurchase is null && seriaPurchase is null && npcPurchase is null)
+            || !LocalItemRules.SameCashPurchases(before,next) && !LocalHappyPoints.Paid(before,next) && freePurchase is null && seriaPurchase is null && npcPurchase is null)
             throw new InvalidDataException("Account cash purchase history must advance with the same committed payment");
         foreach(var receipt in receiptAdditions)
         {
@@ -349,12 +349,12 @@ public static partial class LocalAssetsRules
             if(candidates.Count!=0)return false;
         }
         if(actual.Revision!=checked(before.Revision+1) || actual.Owner!=planned.Owner || actual.Epoch!=planned.Epoch
-            || actual.CharacterId!=planned.CharacterId || actual.Gold!=planned.Gold || actual.AccountCargoGold!=planned.AccountCargoGold || actual.Coin!=planned.Coin || actual.Cera!=planned.Cera || actual.Mileage!=planned.Mileage || actual.Summer2021!=planned.Summer2021 || !LocalBackgroundRules.Same(actual.Backgrounds,planned.Backgrounds)
+            || actual.CharacterId!=planned.CharacterId || actual.Gold!=planned.Gold || actual.AccountCargoGold!=planned.AccountCargoGold || actual.Coin!=planned.Coin || actual.HappyPoints!=planned.HappyPoints || actual.Cera!=planned.Cera || actual.Mileage!=planned.Mileage || actual.Summer2021!=planned.Summer2021 || !LocalBackgroundRules.Same(actual.Backgrounds,planned.Backgrounds)
             || actual.PersonalCargoCapacity!=planned.PersonalCargoCapacity || actual.AccountCargoCapacity!=planned.AccountCargoCapacity
             || actual.UniqueAvatarGauge!=planned.UniqueAvatarGauge || actual.BagExpansion!=planned.BagExpansion || !LocalItemRules.SameCashPurchases(actual,planned)
             || !LocalOculusGuideBindingRules.Same(actual,planned) || !LocalEpicBookRules.Same(actual,planned)
             || actual.Receipts.Count!=planned.Receipts.Count || actual.LastMove!=planned.LastMove || actual.Premium!=planned.Premium || actual.TreasureGauge!=planned.TreasureGauge || actual.RentalPoints!=planned.RentalPoints)return false;
-        bool shared=before.RentalPoints!=planned.RentalPoints || before.AccountCargoGold!=planned.AccountCargoGold || before.UniqueAvatarGauge!=planned.UniqueAvatarGauge || before.Cera!=planned.Cera || before.Mileage!=planned.Mileage || before.Summer2021!=planned.Summer2021 || !LocalBackgroundRules.Same(before.Backgrounds,planned.Backgrounds) || before.Premium!=planned.Premium || before.TreasureGauge!=planned.TreasureGauge || before.AccountCargoCapacity!=planned.AccountCargoCapacity
+        bool shared=before.RentalPoints!=planned.RentalPoints || before.AccountCargoGold!=planned.AccountCargoGold || before.UniqueAvatarGauge!=planned.UniqueAvatarGauge || before.HappyPoints!=planned.HappyPoints || before.Cera!=planned.Cera || before.Mileage!=planned.Mileage || before.Summer2021!=planned.Summer2021 || !LocalBackgroundRules.Same(before.Backgrounds,planned.Backgrounds) || before.Premium!=planned.Premium || before.TreasureGauge!=planned.TreasureGauge || before.AccountCargoCapacity!=planned.AccountCargoCapacity
             || !LocalItemRules.SameCashPurchases(before,planned) || !LocalOculusGuideBindingRules.Same(before,planned) || !LocalEpicBookRules.Same(before,planned)
             || !LocalItemRules.SameSharedAssets(before,planned);
         if(actual.AccountRevision!=before.AccountRevision+(shared?1:0))return false;

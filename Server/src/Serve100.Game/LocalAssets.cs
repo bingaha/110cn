@@ -31,6 +31,7 @@ public sealed partial record LocalAssetsSnapshot(Guid Owner, long Epoch, ushort 
     public long Gold { get; init; }
     public long AccountCargoGold { get; init; }
     public long Coin { get; init; }
+    public long HappyPoints {get;init;}
     public long Cera { get; init; }
     public LocalAccountPremium Premium { get; init; } = LocalAccountPremium.Empty;
     public long AccountRevision { get; init; }
@@ -390,7 +391,7 @@ public static partial class LocalAssetsRules
         }
         if(assets.UniqueAvatarGauge is <0 or >1000 || assets.Gold is <0 or >uint.MaxValue || assets.Coin is <0 or >uint.MaxValue || assets.Cera is <0 or >int.MaxValue
             || assets.AccountCargoGold is <0 or >int.MaxValue || assets.AccountCargoGold!=account.AccountCargoGold
-            || assets.Cera!=account.Cera || assets.Mileage!=account.Mileage || assets.Summer2021!=account.Summer2021 || assets.AccountRevision!=account.AssetRevision || assets.PersonalCargoCapacity>264 || assets.ExtendedPersonalCargoCapacity is <8 or >264
+            || assets.HappyPoints is <0 or >int.MaxValue || assets.HappyPoints!=account.HappyPoints || assets.Cera!=account.Cera || assets.Mileage!=account.Mileage || assets.Summer2021!=account.Summer2021 || assets.AccountRevision!=account.AssetRevision || assets.PersonalCargoCapacity>264 || assets.ExtendedPersonalCargoCapacity is <8 or >264
             || assets.AccountCargoCapacity>256 || assets.BagExpansion is not (0 or 8 or 16 or 24)
             || assets.RentalPoints>400 || assets.TreasureGauge>int.MaxValue || assets.Items.IsDefault)throw new InvalidDataException("Asset wallet, gauge or capacity is invalid");
         if(assets.Equipped!=selected.Weapon)throw new InvalidDataException("Actor weapon and asset position disagree");

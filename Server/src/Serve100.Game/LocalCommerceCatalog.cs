@@ -10,6 +10,7 @@ public sealed record LocalNpcOffer(uint TemplateId,uint UnitPrice,bool Equipment
 public sealed record LocalCashBonus(uint TemplateId,uint Count);
 public sealed record LocalCashOffer(uint Commodity,uint TemplateId,uint Count,uint Cera)
 {
+    public bool CeraOnly {get;init;}
     public LocalCharacterSlotOffer? CharacterSlot {get;init;}
     public LocalSkillStyleOffer? SkillStyle {get;init;}
     public LocalBattlePassOffer? BattlePass { get; init; }
@@ -41,6 +42,7 @@ public sealed record LocalCashOffer(uint Commodity,uint TemplateId,uint Count,ui
 }
 public interface ILocalCommerceCatalog
 {
+    bool RequiresCera(uint templateId)=>false;
     LocalEquipmentMaterialDefinition? FindEquipmentMaterial(uint template)=>null;
     bool IsClient110EquipmentMaterials=>false;
     bool AllowsClient110EquipmentMaterial(uint template,uint material,uint count)=>false;

@@ -373,7 +373,7 @@ public sealed class LocalEntryExecutor(ILocalEntryStore store,ILocalCharacterTem
                     if(!LocalEntryRules.CanRejectEmptyRosterProbe(before))return Result(LocalEntryStatus.InvalidPhase);
                     return new("LocalEntry",new LocalEntryOutcome(LocalEntryStatus.EmptyRosterProbeRejected,before with {EmptyRosterProbe=false},ApplyState:true));
                 case LocalAccountInfoCommand:
-                    if(before.Cera!=current.Cera || before.AssetRevision!=current.AssetRevision || before.Premium!=current.Premium
+                    if(before.HappyPoints!=current.HappyPoints || before.Cera!=current.Cera || before.AssetRevision!=current.AssetRevision || before.Premium!=current.Premium
                         || !LocalFateExchangeRules.Same(before.Exchange,current.Exchange))return Result(LocalEntryStatus.LeaseLost);
                     return Result(LocalEntryStatus.AccountInfo);
                 case LocalSaveHotkeysCommand hotkeys:

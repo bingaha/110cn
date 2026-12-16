@@ -185,7 +185,8 @@ internal sealed partial class MySqlStateStore
                     COALESCE((SELECT block0 FROM local_account_quick_chat q WHERE q.account=local_entry_accounts.account),X''),
                     COALESCE((SELECT block1 FROM local_account_quick_chat q WHERE q.account=local_entry_accounts.account),X''),
                     (SELECT state_json FROM local_account_adventure v WHERE v.account=local_entry_accounts.account),
-                    COALESCE((SELECT game_options FROM local_account_client110_options o WHERE o.account=local_entry_accounts.account),X'')
+                    COALESCE((SELECT game_options FROM local_account_client110_options o WHERE o.account=local_entry_accounts.account),X''),
+                    COALESCE((SELECT balance FROM local_happy_points hp WHERE hp.account=local_entry_accounts.account),0)
                 FROM local_entry_accounts WHERE account=@account;
                 SELECT id,storage_slot,name,job,level,created,revision,stats_json,resource_hash,town,area,x,y,direction,state,wire_tail,
                     return_town,return_area,return_x,return_y,return_direction,{MailboxBaseGameplaySql()},
@@ -258,6 +259,7 @@ internal sealed partial class MySqlStateStore
         byte characterSlotExpansion = checked((byte)reader.GetInt64(18));
         var adventure=reader.IsDBNull(21)?LocalAdventureState.Empty:ReadAdventureState(reader.GetFieldValue<byte[]>(21));
         var client110Options = ReadLocalBlob(reader, 22);
+        long happyPoints=reader.GetInt64(23);
         var quickChat=new LocalQuickChatState(ReadLocalBlob(reader,19),ReadLocalBlob(reader,20));
         LocalQuickChatRules.Validate(quickChat);
         // Keep the same transaction and ordered result sets, but send the
@@ -306,7 +308,7 @@ internal sealed partial class MySqlStateStore
             Hotkeys = hotkeys,
             Premium = premium,
             AccountCargoGold = cargoGold,
-            Mileage=mileage,
+            HappyPoints=happyPoints,Mileage=mileage,
             Summer2021=summer2021,
             Backgrounds=backgrounds
         };

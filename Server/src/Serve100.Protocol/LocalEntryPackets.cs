@@ -361,11 +361,10 @@ public static class LocalEntryPackets
         return String(writer,character.Name).U8(character.Job).U8(character.Level).U32(0).U8(character.GrowType)
             .U16(0).Raw(new byte[2]).U16(0).Raw(new byte[5]).Bytes();
     }
-    // Native reader03423D60 consumes status plus three I32 balances. Fixed fae
-    // obtains the first from actual account Cera, clamps its wire range and
-    // leaves the other two balance categories at zero (names remain PENDING).
-    public static byte[] AccountWallet(long cera)=>new PacketWriter(13).U8(1)
-        .I32((int)Math.Clamp(cera,0,int.MaxValue)).I32(0).I32(0).Bytes();
+    // 110CN N53 adds the last two balances and retains the event share separately.
+    // Ordinary trade points are currently zero.
+    public static byte[] AccountWallet(long cera,long happyPoints=0)=>new PacketWriter(13).U8(1)
+        .I32((int)Math.Clamp(cera,0,int.MaxValue)).I32(0).I32(checked((int)happyPoints)).Bytes();
     public static byte[] Stats(LocalStatsView stats)
     {
         ArgumentNullException.ThrowIfNull(stats);

@@ -226,7 +226,7 @@ public static class LocalCommerceModule
                 case LocalCashBuyCommand cash:
                     for(int i=0;i<cash.Commodities.Length;i++)
                         await Ack(LocalCommercePackets.CashBought(cash.Commodities[i],(uint)i,(uint)(cash.Commodities.Length-1),cash.Lines[i].Ordinary?-1:0));
-                    await Notice(53,LocalEntryPackets.AccountWallet(assets.Cera));
+                    await Notice(53,LocalEntryPackets.AccountWallet(assets.Cera,assets.HappyPoints));
                     await Notice(413,LocalMileagePackets.Snapshot(assets.Mileage.Balance,assets.Mileage.ByCashshop,assets.Mileage.Today));
                     await Bag();
                     if(outcome.RefreshCharacterSlots)await Notice(66,LocalPremiumPackets.CharacterSlots(LocalCharacterSlots.Capacity(assets.Premium)));
@@ -336,6 +336,7 @@ public static class LocalCommerceModule
                     {
                         if(r.Wallet is {} w)
                         {
+                            if(w.HappyPoints>0)all.Add(new(r.TemplateId,r.Count,0));
                             if(w.Gold>0)all.Add(new(0,(uint)w.Gold,0));
                             if(w.Coin>0)all.Add(new(1,(uint)w.Coin,0));
                             continue;

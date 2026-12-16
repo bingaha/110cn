@@ -51,7 +51,7 @@ public static partial class Client110DungeonModule
         notices.AddRange(Client110AssetsSkillsModule.BuildOrdinaryBagChangePackets110(
             snapshot.Get<LocalAssetsSnapshot>(), assets));
         notices.AddRange(Client110AssetsSkillsModule.BuildWornRestoreAfterMode1(character, assets));
-        notices.Add((53, LocalEntryPackets.AccountWallet(assets.Cera)));
+        notices.Add((53, LocalEntryPackets.AccountWallet(assets.Cera,assets.HappyPoints)));
         bool crystalActive = LocalPremiumRules.Remaining(assets.Premium, LocalPremiumRules.Crystal, DateTimeOffset.UtcNow) > 0;
         if (crystalActive)
         {

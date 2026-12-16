@@ -76,7 +76,7 @@ public static class LocalCashCartRules
                 throw new InvalidDataException("Name tag requires its verified single immediate purchase");
             LocalCashNameTagRules.RequireBuyer(character,tag);
         }
-        long cashDebit=0,goldDebit=0,coinCredit=0,mileageDebit=0;var cashGrants=ImmutableArray.CreateBuilder<LocalAssetGrant>();
+        long eligible=0,cashDebit=0,goldDebit=0,coinCredit=0,mileageDebit=0;var cashGrants=ImmutableArray.CreateBuilder<LocalAssetGrant>();
         var mileage=before.Mileage;
         var petGrants=ImmutableArray.CreateBuilder<LocalSpecialAssetGrant>();
         var premiumState=before.Premium;
@@ -85,6 +85,7 @@ public static class LocalCashCartRules
         foreach(var cashOffer in cashOffers)
         {
             cashDebit=checked(cashDebit+cashOffer.Cera);
+            if(!cashOffer.CeraOnly)eligible=checked(eligible+cashOffer.Cera);
             goldDebit=checked(goldDebit+cashOffer.Gold);
             mileageDebit=checked(mileageDebit+cashOffer.MileagePrice);
             if(!cashOffer.MileageOnly&&cashOffer.Cera>0&&catalog.PurchaseMileage(cashOffer.Commodity,cashOffer.Cera) is >0 and var mileageAward)
@@ -200,11 +201,13 @@ public static class LocalCashCartRules
             var avatarOffer=avatarOffers[i];
             LocalCashAvatarRules.RequireOffer(avatarOffer);
             cashDebit=checked(cashDebit+avatarOffer.Cera);
+            if(!catalog.RequiresCera(avatarOffer.Template.TemplateId))eligible=checked(eligible+avatarOffer.Cera);
             if(avatarOffer.Cera>0&&catalog.PurchaseMileage(avatarOffer.Commodity,avatarOffer.Cera) is >0 and var award)
                 mileage=LocalMileageRules.AddPurchase(mileage,award,catalog.MileagePurchaseLimit);
         }
         couponDebits=couponDebits.AddRange(LocalCashCouponRules.AvatarVoucherDebits(character,before,avatarOffers,purchaseTime));
-        if(before.Cera<cashDebit)throw Funds(11);
+        var payment=LocalHappyPoints.Payment(before,cashDebit,eligible);
+        if(before.Cera < -payment.Cera)throw Funds(11);
         if(before.Gold<goldDebit)throw Funds(20);
         if(!avatarOffers.IsEmpty)nextCharacter=nextCharacter with {Gameplay=LocalSpecialAssetsRules.PlanGrant(nextCharacter.Gameplay,avatarOffers.Select(offer=>LocalCashAvatarRules.Grant(offer,purchaseTime,Seed())).ToImmutableArray())};
         var nameTags=cashOffers.Where(offer=>offer.NameTag is not null).Select(offer=>offer.NameTag!).ToImmutableArray();
@@ -215,7 +218,7 @@ public static class LocalCashCartRules
             refreshPets=true;
         }
         nextCharacter=nextCharacter with {Gameplay=nextCharacter.Gameplay with {CharacterCashPurchases=characterPurchases}};
-        var next=LocalAssetMutations.PlanChange(account,before,couponDebits,cashGrants.ToImmutable(),new(Gold:-goldDebit,Coin:coinCredit,Cera:-cashDebit),nextCharacter:nextCharacter)
+        var next=LocalAssetMutations.PlanChange(account,before,couponDebits,cashGrants.ToImmutable(),payment with {Gold=-goldDebit,Coin=coinCredit},nextCharacter:nextCharacter)
             with {CashPurchases=purchases,Premium=premiumState,Mileage=LocalMileageRules.Spend(mileage,checked((uint)mileageDebit))};
         LocalContractGrantProof? contractGrant=null;
         if(!cashOffers.Any(offer=>offer.NativeFreePointOnly))

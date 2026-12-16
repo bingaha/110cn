@@ -50,9 +50,9 @@ public static class LocalCashAvatarCapacityRules
             || offer.BonusItems.IsDefault || !offer.BonusItems.IsEmpty || offer.AccountRestriction!=0 || offer.AccountLimit!=0
             || offer.CharacterRestriction!=0 || offer.CharacterDailyLimit!=0)
             throw new InvalidDataException("Avatar capacity purchase requires its next matched native stage and complete cash offer");
-        if(before.Cera<offer.Cera)throw new InvalidDataException("Insufficient CERA");
+        if(before.Cera < -LocalHappyPoints.Payment(before,offer).Cera)throw new InvalidDataException("Insufficient CERA");
         var changed=character with {Gameplay=character.Gameplay with {SpecialAssets=character.Gameplay.SpecialAssets with {AvatarExpansion=stage.Expansion}}};
-        var assets=LocalAssetMutations.PlanChange(account,before,[],[],new(Cera:-(long)offer.Cera),nextCharacter:changed);
+        var assets=LocalAssetMutations.PlanChange(account,before,[],[],LocalHappyPoints.Payment(before,offer),nextCharacter:changed);
         return new(changed,assets);
     }
 
@@ -61,8 +61,8 @@ public static class LocalCashAvatarCapacityRules
         var previous=account.Selected!;ushort oldExpansion=previous.Gameplay.SpecialAssets.AvatarExpansion,newExpansion=character.Gameplay.SpecialAssets.AvatarExpansion;
         if(oldExpansion==newExpansion)return;
         var restored=character.Gameplay with {SpecialAssets=character.Gameplay.SpecialAssets with {AvatarExpansion=oldExpansion}};
-        if(!Stages.Any(stage=>stage.PreviousExpansion==oldExpansion && stage.Expansion==newExpansion) || next.Cera>=before.Cera
-            || !LocalItemRules.SameAssets(before,next with {Cera=before.Cera})
+        if(!Stages.Any(stage=>stage.PreviousExpansion==oldExpansion && stage.Expansion==newExpansion) || !LocalHappyPoints.Paid(before,next)
+            || !LocalItemRules.SameAssets(before,next with {HappyPoints=before.HappyPoints,Cera=before.Cera})
             || character.Level!=previous.Level || character.State!=previous.State
             || !character.Stats.Values.OrderBy(pair=>pair.Key).SequenceEqual(previous.Stats.Values.OrderBy(pair=>pair.Key))
             || !LocalItemRules.SameProfile(restored,previous.Gameplay))

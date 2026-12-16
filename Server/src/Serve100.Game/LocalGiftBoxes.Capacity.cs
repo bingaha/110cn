@@ -36,7 +36,7 @@ public static partial class LocalGiftBoxRules
             var slotUpper=new Dictionary<GiftCapacityRange,ulong>();
             var specialUpper=new Dictionary<LocalSpecialItemKind,ulong>();
             var units=new Dictionary<uint,long>();
-            ulong gold=0,coin=0,weight=0,specialCount=0;
+            ulong happy=0,gold=0,coin=0,weight=0,specialCount=0;
             long Unit(uint id)
             {
                 if(limits is null)return 0;
@@ -54,13 +54,14 @@ public static partial class LocalGiftBoxRules
             {
                 var counts=new Dictionary<GiftCapacityKey,ulong>();var slots=new Dictionary<GiftCapacityRange,ulong>();
                 var specials=new Dictionary<LocalSpecialItemKind,ulong>();
-                ulong maximumGold=0,maximumCoin=0,maximumWeight=0,maximumSpecial=0;
+                ulong maximumHappy=0,maximumGold=0,maximumCoin=0,maximumWeight=0,maximumSpecial=0;
                 foreach(var reward in rewards)
                 {
                     if(reward.Count==0)throw new InvalidDataException("Gift random complete reward count is invalid");
                     if(reward.Wallet is {} wallet)
                     {
                         if(!ValidWalletReward(reward,wallet))throw new InvalidDataException("Gift random wallet reward is invalid");
+                        maximumHappy=Math.Max(maximumHappy,(ulong)wallet.HappyPoints);
                         maximumGold=Math.Max(maximumGold,(ulong)wallet.Gold);maximumCoin=Math.Max(maximumCoin,(ulong)wallet.Coin);
                     }
                     else if(reward.SpecialProduct is {} product)
@@ -96,12 +97,14 @@ public static partial class LocalGiftBoxRules
                 foreach(var pair in counts)samples[pair.Key].Count=checked(samples[pair.Key].Count+checked(pair.Value*(ulong)draws));
                 foreach(var pair in slots)slotUpper[pair.Key]=checked(slotUpper.GetValueOrDefault(pair.Key)+checked(pair.Value*(ulong)draws));
                 foreach(var pair in specials)specialUpper[pair.Key]=checked(specialUpper.GetValueOrDefault(pair.Key)+checked(pair.Value*(ulong)draws));
+                happy=checked(happy+checked(maximumHappy*(ulong)draws));
                 gold=checked(gold+checked(maximumGold*(ulong)draws));coin=checked(coin+checked(maximumCoin*(ulong)draws));
                 weight=checked(weight+checked(maximumWeight*(ulong)draws));specialCount=checked(specialCount+checked(maximumSpecial*(ulong)draws));
             }
             foreach(var pool in eligible)Accumulate(pool.Entries.Where(entry=>entry.Weight>0).Select(entry=>entry.Reward),checked(pool.DrawCount*(int)openCount));
             foreach(var reward in bonus)Accumulate([reward],1);
 
+            if(happy>int.MaxValue-(ulong)before.HappyPoints)throw Reject(LocalGiftFailure.CoinLimit,"Happy points wallet is full");
             if(gold>uint.MaxValue-(ulong)before.Gold)throw CapacityError("Gift random gold wallet is full",LocalAssetLimitKind.Gold);
             if(coin>uint.MaxValue-(ulong)before.Coin)throw Reject(LocalGiftFailure.CoinLimit,"Gift random coin wallet is full");
             if(limits is not null)

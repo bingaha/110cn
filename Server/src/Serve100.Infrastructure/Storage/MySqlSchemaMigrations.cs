@@ -18,7 +18,7 @@ internal sealed record MySqlStorageState(Guid DatabaseId, string Modules, MySqlS
 
 internal static partial class MySqlSchemaMigrations
 {
-    internal const int FormatVersion = 15;
+    internal const int FormatVersion = 16;
     private static readonly string[] ModuleOrder = ["foundation", "counter", "adjustment", "local-entry", CloudAccountSchema.Module];
     internal static readonly MySqlTableDefinition StateTable = new("s9a1_storage_state", """
         CREATE TABLE `s9a1_storage_state` (
@@ -145,7 +145,7 @@ internal static partial class MySqlSchemaMigrations
             present = await MySqlSchemaValidator.ReadTablesAsync(db, token);
             var earlierDefinitions = present.ContainsKey(MySqlSchemaDefinition.RaidCharacterIdentities.Name)
                 ? definitions : MySqlSchemaDefinition.BeforeRaidCharacterIdentities(definitions);
-            var beforeClient110Options=earlierDefinitions.Where(table=>table!=MySqlSchemaDefinition.Client110Options).ToArray();
+            var beforeClient110Options=earlierDefinitions.Where(table=>table.Name!="local_happy_points" && table!=MySqlSchemaDefinition.Client110Options).ToArray();
             var beforeAudit=beforeClient110Options.Where(table=>table!=MySqlSchemaDefinition.InventoryAudit).ToArray();
             var beforeAuction=beforeAudit.Except(MySqlSchemaDefinition.AuctionIndexTables).ToArray();
             var identityDefinitions=beforeAuction.Where(t=>t!=MySqlSchemaDefinition.MailboxRows).ToArray();
@@ -164,6 +164,8 @@ internal static partial class MySqlSchemaMigrations
             present = await MySqlSchemaValidator.ReadTablesAsync(db, token);
             await UpgradeClient110OptionsAsync(db,present,beforeClient110Options,state.Phase,activeCloudOnly,token);
             await UpgradeRaidCharacterIdentitiesAsync(db, present, marked, state.Phase == MySqlStoragePhase.Preparing, token);
+            if(marked<16 && !present.ContainsKey("local_happy_points") && state.Phase!=MySqlStoragePhase.Preparing)
+                await ExecuteAsync(db,definitions.Single(t=>t.Name=="local_happy_points").CreateSql,token);
             present = await MySqlSchemaValidator.ReadTablesAsync(db, token);
         }
 
@@ -200,6 +202,7 @@ internal static partial class MySqlSchemaMigrations
             await ExecuteAsync(db,"UPDATE s9a1_storage_state SET format_version=13 WHERE singleton=1 AND format_version=12",token);
             await ExecuteAsync(db,"UPDATE s9a1_storage_state SET format_version=14 WHERE singleton=1 AND format_version=13",token);
             await ExecuteAsync(db,"UPDATE s9a1_storage_state SET format_version=15 WHERE singleton=1 AND format_version=14",token);
+            await ExecuteAsync(db,"UPDATE s9a1_storage_state SET format_version=16 WHERE singleton=1 AND format_version=15",token);
         }
         if (state.Phase != MySqlStoragePhase.Preparing)
             return state;

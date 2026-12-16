@@ -1944,9 +1944,9 @@
       ],
       "server_status": "implemented",
       "server_handler": "LocalEntryModule / Client110MallGiftModule",
-      "wire_layout": "13B 点券钱包快照",
-      "notes": "进城、C63 查询、C64 消费后下发。",
-      "verified_source": "Client110MallGiftPackets.cs:18; Client110MallGiftModule.cs:396-397"
+      "wire_layout": "U8 status + I32 点券 + I32 普通代币 + I32 活动代币。后两项相加为显示总数，第三项另存。",
+      "notes": "进城、C63 查询、C64 消费、礼盒入账后下发。活动代币使用最后一项，分类名称待 UI 复核。",
+      "verified_source": "110CN DNF.exe RVA 0x3ffecf0，0x3ffee1a 写第二项，0x3ffef04 写第三项，0x3ffef75 累加，0x3ffef85 写首项。LocalEntryPackets.AccountWallet"
     },
     {
       "transport": "game",

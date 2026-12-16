@@ -664,7 +664,11 @@ public sealed partial class LocalCommerceCatalog : ILocalCommerceCatalog
         return _dungeonNpc.GetValueOrDefault((npc,shop,character.Job,template))??throw new InvalidDataException("Dungeon NPC product is unavailable or has unsupported pricing rules");
     }
     public LocalCashOffer ResolveCash(LocalCharacter character,uint commodity)
-    {Ready();return _cash.GetValueOrDefault(commodity)??throw new InvalidDataException($"Cash product {commodity} is unavailable in the prepared catalog");}
+    {
+        Ready();
+        var offer=_cash.GetValueOrDefault(commodity)??throw new InvalidDataException($"Cash product {commodity} is unavailable in the prepared catalog");
+        return RequiresCera(offer.TemplateId)?offer with {CeraOnly=true}:offer;
+    }
     public LocalCashOffer ResolveCash(LocalCharacter character,uint commodity,uint couponTemplate)
     {
         var offer=ResolveCash(character,commodity);

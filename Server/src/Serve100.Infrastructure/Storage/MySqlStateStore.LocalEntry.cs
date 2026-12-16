@@ -618,7 +618,7 @@ internal sealed partial class MySqlStateStore : ILocalEntryStore
     }
 
     private static bool SameSharedAccount(LocalAccountSnapshot left, LocalAccountSnapshot right)
-        => left.Adventure.Same(right.Adventure) && left.Account == right.Account && left.Cera == right.Cera && left.Mileage==right.Mileage && left.Summer2021==right.Summer2021 && LocalBackgroundRules.Same(left.Backgrounds,right.Backgrounds) && left.AccountCargoGold == right.AccountCargoGold && left.Premium == right.Premium &&
+        => left.Adventure.Same(right.Adventure) && left.Account == right.Account && left.HappyPoints==right.HappyPoints && left.Cera == right.Cera && left.Mileage==right.Mileage && left.Summer2021==right.Summer2021 && LocalBackgroundRules.Same(left.Backgrounds,right.Backgrounds) && left.AccountCargoGold == right.AccountCargoGold && left.Premium == right.Premium &&
             left.AssetRevision == right.AssetRevision && LocalFateExchangeRules.Same(left.Exchange, right.Exchange);
 
     private static void DisposeFailedLocalWrite(MySqlWriteTransaction? write, Exception error)

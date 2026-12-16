@@ -35,8 +35,8 @@ public static class LocalCashAccountCargoRules
             || offer.NameTag is not null || offer.RevivalCoins || offer.PetTemplate is not null || offer.BonusItems.IsDefault || !offer.BonusItems.IsEmpty
             || offer.AccountRestriction!=0 || offer.AccountLimit!=0 || offer.CharacterRestriction!=0 || offer.CharacterDailyLimit!=0)
             throw new InvalidDataException("Account cargo purchase requires its next matched native stage and complete cash offer");
-        if(before.Cera<offer.Cera)throw new InvalidDataException("Insufficient CERA");
-        return LocalAssetMutations.PlanChange(account,before,[],[],new(Cera:-(long)offer.Cera))
+        if(before.Cera < -LocalHappyPoints.Payment(before,offer).Cera)throw new InvalidDataException("Insufficient CERA");
+        return LocalAssetMutations.PlanChange(account,before,[],[],LocalHappyPoints.Payment(before,offer))
             with {AccountCargoCapacity=stage.Capacity};
     }
 
@@ -45,8 +45,8 @@ public static class LocalCashAccountCargoRules
         if(next.AccountCargoCapacity==before.AccountCargoCapacity)return;
         var previous=account.Selected!;
         if(!Stages.Any(stage=>stage.PreviousCapacity==before.AccountCargoCapacity && stage.Capacity==next.AccountCargoCapacity)
-            || next.Cera>=before.Cera
-            || !LocalItemRules.SameAssets(before,next with {Cera=before.Cera,AccountCargoCapacity=before.AccountCargoCapacity})
+            || !LocalHappyPoints.Paid(before,next)
+            || !LocalItemRules.SameAssets(before,next with {HappyPoints=before.HappyPoints,Cera=before.Cera,AccountCargoCapacity=before.AccountCargoCapacity})
             || character.Level!=previous.Level || character.State!=previous.State
             || !character.Stats.Values.OrderBy(pair=>pair.Key).SequenceEqual(previous.Stats.Values.OrderBy(pair=>pair.Key))
             || !LocalItemRules.SameProfile(character.Gameplay,previous.Gameplay))
