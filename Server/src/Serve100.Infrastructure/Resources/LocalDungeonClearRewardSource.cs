@@ -76,6 +76,7 @@ public sealed class LocalDungeonClearRewardSource
         ImmutableArray<SpecialDungeonClearReward> SpecialDungeonClearRewards)
     {
         public ImmutableArray<NativeSection> AdditionalNativeSections {get;init;}=[];
+        public int RarityColumns {get;init;}=8;
         public ImmutableArray<ClearRewardGoldRate> ClearRewardGoldRates {get;init;}=[];
         public ImmutableArray<SpecialClearRewardItemGroup> SpecialClearRewardItemGroups {get;init;}=[];
         public ImmutableArray<CardSlotRewardTable> CardSlotRewardTables {get;init;}=[];
@@ -109,8 +110,8 @@ public sealed class LocalDungeonClearRewardSource
         var kind=Unsigned(SectionTokens(text,"drop kind prob"),"drop kind prob",64);
         var itemType=Unsigned(SectionTokens(text,"drop item type prob"),"drop item type prob",64);
         var difficulty=Decimals(SectionTokens(text,"dungeon difficulty drop bonusrate"),"dungeon difficulty drop bonusrate",5,allowExtra:isClient110);
-        var rarity=Unsigned(SectionTokens(text,"basis of rarity dicision"),"basis of rarity dicision",8);
-        if(rarity.Any(value=>value>1000004)||(!allowZeroTail&&!rarity.SequenceEqual(rarity.Order()))
+        var rarity=Unsigned(SectionTokens(text,"basis of rarity dicision"),"basis of rarity dicision",9);
+        if(rarity.Length is not (8 or 9)||rarity.Any(value=>(uint)value>1_000_000+(uint)rarity.Length-4)||(!allowZeroTail&&!rarity.SequenceEqual(rarity.Order()))
             ||allowZeroTail&&!OrderedWithZeroTail(rarity))
             throw new InvalidDataException("PVF clear-reward rarity thresholds are not ordered: "+string.Join(' ',rarity));
         var party=ParsePartyBonuses(Section(text,"party member drop bonusrate"));
@@ -141,6 +142,7 @@ public sealed class LocalDungeonClearRewardSource
         string hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
         return new(new(hash,profiles,kind,itemType,difficulty,rarity,party,gold,map.ToImmutable(),specific,indexed,privilege,special)
         {
+            RarityColumns=rarity.Length,
             AdditionalNativeSections=additional,
             ClearRewardGoldRates=clearGold,
             SpecialClearRewardItemGroups=specialItems,

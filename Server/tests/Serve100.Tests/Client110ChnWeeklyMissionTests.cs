@@ -14,6 +14,7 @@ internal static class Client110ChnWeeklyMissionTests
     {
         yield return ("Client110ChnWeeklyMission_WireCodecs_ExactNativeByteLayouts", VerifyWireCodecsAsync);
         yield return ("Client110ChnWeeklyMission_CatalogParser_AndRealPvf", VerifyCatalogParserAsync);
+        yield return ("Client110ChnWeeklyMission_RetiredChallengesCannotBeSelectedOrCredited", VerifyRetiredChallengesAsync);
         yield return ("Client110ChnWeeklyMission_Rules_SelectProgressClaimLimitReset", VerifyRulesFullLoopAsync);
         yield return ("Client110ChnWeeklyMission_N342_ProjectsRemovedOpenQuest8734", VerifyN342OpenQuest8734Async);
     }
@@ -122,6 +123,58 @@ internal static class Client110ChnWeeklyMissionTests
                 throw new Exception($"Expected 14 reward templates loaded from real PVF, got {realCatalog.RewardTemplates.Count}");
         }
 
+        return Task.CompletedTask;
+    }
+
+    private static Task VerifyRetiredChallengesAsync()
+    {
+        var catalog = Client110ChnWeeklyMissionCatalog.Parse(SampleEtc.ReplaceLineEndings("\n").Replace("[mission id]\n35", "[mission id]\n35 27 17") + """
+
+            [mission data table]
+            [id] 17
+            [type] 0
+            [dungeon type] `storm lane dungeon` [/dungeon type]
+            [clear] 10
+            [reward] 490017518 1
+            [/mission data table]
+            [mission data table]
+            [id] 27
+            [type] 6
+            [clear] 10
+            [reward] 490017516 1
+            [/mission data table]
+            """);
+        var account = CreateAccount("acct_challenge", 102, "挑战", 110);
+        var assets = new LocalAssetsSnapshot(account.OwnerGuid, account.Epoch, 102, 1, []);
+        var now = new DateTimeOffset(2026, 12, 10, 10, 0, 0, TimeSpan.FromHours(8));
+        bool CanSelect(Client110ChnWeeklyMissionCatalogData source, int mission) =>
+            Client110ChnWeeklyMissionRules.Plan(
+                new(1, Client110ChnWeeklyMissionOperation.SelectMissions, Category: 5, MissionIds: [26, 36, 30, mission]),
+                account, assets, Client110ChnWeeklyMissionState.Empty, source, null, now).Item1 is not null;
+        var old = Client110ChnWeeklyMissionCatalog.BindDungeonIndex(catalog, new("list/dungeon.lst",
+            LocalFarmingDungeonRules.ChallengeIds.AddRange(LocalStormLaneRules.AllIds)
+                .ToDictionary(id => (long)id, id => $"dungeon/{id}.dgn")));
+        var current = Client110ChnWeeklyMissionCatalog.BindDungeonIndex(catalog,
+            new("list/dungeon.lst", ImmutableDictionary<long, string>.Empty));
+        Check.True(CanSelect(old, 27) && !CanSelect(current, 27) && CanSelect(current, 35));
+        Check.True(CanSelect(old, 17) && !CanSelect(current, 17));
+        var storm = new Client110ChnWeeklyMissionCommand(2, Client110ChnWeeklyMissionOperation.RecordDungeonClear,
+            DungeonId: 100000003, ExplicitDungeonType: "storm lane dungeon");
+        Check.Equal(2, Client110ChnWeeklyMissionRules.EvaluateNextProgress(old.Missions[17], 1, storm, old));
+        Check.Equal(1, Client110ChnWeeklyMissionRules.EvaluateNextProgress(current.Missions[17], 1, storm, current));
+        Check.Equal(490017516u, current.Missions[27].RewardItemId);
+        foreach (uint id in LocalFarmingDungeonRules.ChallengeIds)
+        {
+            var evt = new Client110ChnWeeklyMissionCommand(2, Client110ChnWeeklyMissionOperation.RecordDungeonClear,
+                DungeonId: id);
+            Check.Equal(2, Client110ChnWeeklyMissionRules.EvaluateNextProgress(old.Missions[27], 1, evt, old));
+            Check.Equal(1, Client110ChnWeeklyMissionRules.EvaluateNextProgress(current.Missions[27], 1, evt, current));
+            Check.Equal(0, Client110ChnWeeklyMissionRules.EvaluateNextProgress(current.Missions[35], 0, evt, current));
+            Check.True(!current.DungeonTypesById.ContainsKey(id) && !current.ProperDungeonIds.Contains(id));
+        }
+        var other = new Client110ChnWeeklyMissionCommand(3, Client110ChnWeeklyMissionOperation.RecordDungeonClear,
+            DungeonId: 400000105, IsChallengeMode: true);
+        Check.Equal(1, Client110ChnWeeklyMissionRules.EvaluateNextProgress(current.Missions[27], 1, other, current));
         return Task.CompletedTask;
     }
 

@@ -16,7 +16,8 @@ public sealed class Client110AdvancedBonuses
 
     public static Client110AdvancedBonuses Load(PvfResourceProvider provider, LocalPvfItemTemplates templates)
     {
-        var rules = new Client110AdvancedBonuses(new CommerceResourceTexts(provider).Text(Path));
+        if (ReadOverrides(provider) is not { } text) return new Client110AdvancedBonuses();
+        var rules = new Client110AdvancedBonuses(text);
         var ids = rules._forest.Values.Select(x => x.Id)
             .Concat(rules._pools.Values.SelectMany(x => x).SelectMany(x => x.Entries)
                 .Select(x => x.Item).Where(id => id != 0)).Distinct().ToArray();
@@ -29,6 +30,15 @@ public sealed class Client110AdvancedBonuses
                 throw new InvalidDataException($"{Path}: invalid forest box {id} x {count}");
         return rules;
     }
+
+    internal static string? ReadOverrides(PvfResourceProvider provider)
+    {
+        try { return provider.ReadText(Path, provider.BudgetPolicy.MaxCommerceTextBytes); }
+        catch (FileNotFoundException ex) when (ex.FileName == Path) { return null; }
+    }
+
+    private Client110AdvancedBonuses() { }
+    public bool HasForestRewards => _forest.Count != 0;
 
     public Client110AdvancedBonuses(string text)
     {

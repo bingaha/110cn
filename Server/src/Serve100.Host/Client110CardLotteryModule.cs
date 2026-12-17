@@ -6,17 +6,25 @@ using Serve100.Protocol;
 
 namespace Serve100.Host;
 
-public sealed record Client110CardLotterySupport(Client110CardLotteryCatalog? Catalog)
+public sealed record Client110CardLotterySupport(Client110CardLotteryCatalog? Resource)
 {
+    public Client110CardLotteryCatalog? Catalog => Resource is { SupportsRabbitEvent: true } ? Resource : null;
+    public string? DisabledReason => Resource switch
+    {
+        null => "Card lottery script absent",
+        { SupportsRabbitEvent: false } => "Single-ticket card lottery requires new event rules and account state. Event 2699 disabled",
+        _ => null
+    };
+
     public static Client110CardLotterySupport Load(PvfResourceProvider pvf, LocalPvfItemTemplates templates)
     {
         try
         {
             return new(Client110CardLotteryResourceCatalog.Load(pvf, templates));
         }
-        catch (FileNotFoundException)
+        catch (FileNotFoundException ex) when (ex.FileName == Client110CardLotteryResourceCatalog.ResourcePath)
         {
-            return new(Catalog: null);
+            return new(Resource: null);
         }
     }
 }
@@ -47,8 +55,8 @@ public static class Client110CardLotteryModule
             normalized.HiddenRewardTriggered);
     }
 
-    public static IFrameHandler CommandHandler()
-        => LocalSessionProjectionGate.Serialize(new Handler());
+    public static IFrameHandler CommandHandler(bool enabled = true)
+        => LocalSessionProjectionGate.Serialize(new Handler(enabled));
 
     public static async ValueTask ProjectAsync(WirePacket packet, RouteContext context, CancellationToken token)
     {
@@ -80,10 +88,16 @@ public static class Client110CardLotteryModule
             token);
     }
 
-    private sealed class Handler : IFrameHandler
+    private sealed class Handler(bool enabled) : IFrameHandler
     {
         public async ValueTask<RouteResult> HandleAsync(WirePacket packet, RouteContext context, CancellationToken token)
         {
+            if (!enabled)
+            {
+                await Client110FestivalItemsModule.SendAckAsync(context, Client110FestivalItemsPackets.CardLotteryOpcode,
+                    packet.Sequence, Client110FestivalItemsPackets.CardLotteryRejected3(), token);
+                return new("Client110CardLotteryRejected", "Card lottery event 2699 is inactive");
+            }
             Client110CardLotteryRequest request;
             try
             {

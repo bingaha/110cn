@@ -13,6 +13,8 @@ public static class Client110ResourceCompatibilityTests
 
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
+        yield return ("110CN fusion stones cannot be worn or crafted and Archer requirements retain native checks", StoneAndArcherTemplates);
+        yield return ("110CN Dusky operations select only final pools and valor shops never sell positions", OperationAndValorRows);
         yield return ("110CN Dungeon Noire/WhiteNight cinematic layers propagate isClient110 AIC tag while keeping 100-cap strict",
             NoireAndWhiteNightCinematicAicLayerPropagation);
         yield return ("110CN Mileage & BattlePass experience resources accept [icon marks] and skip single unsupported items only on Client110",
@@ -35,6 +37,73 @@ public static class Client110ResourceCompatibilityTests
             CloudAudit20261207FixesContract);
         yield return ("110CN raid ticket boxes: duplicate [value] (Siroco/Ozma gold boxes), selection [raid booster item], [upgrade ticket group no] and [variable need material] stay isolated from 100-cap",
             RaidTicketBoxes110CompatibilityContract);
+    }
+
+    private static Task StoneAndArcherTemplates()
+    {
+        const string definition = """
+            [usable job]
+            `[all]`
+            [/usable job]
+            [equipment type]
+            `[amalgamation stone]` 21
+            [item group name]
+            `amalgamation stone`
+            [amalgamation part]
+            `[coat]`
+            [/amalgamation part]
+            [impossible contents]
+            `enable equip` `upgrade`
+            [/impossible contents]
+            """;
+        LocalItemTemplate Parse(string script, bool client110 = true) =>
+            LocalPvfItemTemplates.Parse(100051173, true, script, SampleHash, isClient110:client110);
+        var stone = Parse(definition);
+        Check.True(stone.AmalgamationStone && LocalItemRules.ValidTemplate(stone));
+        Check.Equal(ushort.MaxValue, stone.WornSlot);
+        Check.False(LocalItemRules.ValidTemplate(stone with { WornSlot = 14, WornSlotIsNative = true }));
+        var item = new LocalItemAsset(Guid.NewGuid(), stone, 1, 0, 9, new(0,0), new byte[119].ToImmutableArray(), []);
+        Check.True(LocalItemRules.OrdinaryNew(item));
+        Check.False(LocalItemRules.WearSlot(item with { Location = 3, Slot = 14 }));
+        Check.False(LocalEquipmentCraftRules.Ordinary(item));
+        Check.Equal(stone, System.Text.Json.JsonSerializer.Deserialize<LocalItemTemplate>(
+            System.Text.Json.JsonSerializer.Serialize(stone))!);
+        Check.Throws<InvalidDataException>(() => Parse(definition, false));
+        Check.Throws<InvalidDataException>(() => Parse(definition.Replace("enable equip", "unknown")));
+        Check.Throws<InvalidDataException>(() => Parse(definition.Replace("[coat]", "[unknown]")));
+
+        foreach (var (group, skill) in new[] { ("cbow",74), ("ebow",106) })
+        {
+            string script = $"[usable job]\n`[archer]`\n[/usable job]\n[equipment type]\n`[weapon]` 24\n[item group name]\n`{group}`\n[required skill]\n{skill}\n";
+            LocalItemTemplate Read(string text, int value, bool client110 = true) =>
+                LocalPvfItemTemplates.Parse(117020139, true, text, SampleHash,
+                    [new(3,0,"[required skill]"),new(0,value)], client110);
+            Check.Equal(new LocalWeaponJobSkill(16,(ushort)skill), Read(script,skill).WeaponQualification.Jobs.Single());
+            Check.Throws<InvalidDataException>(() => Read(script, skill + 1));
+            Check.Throws<InvalidDataException>(() => Read(script, skill, false));
+            Check.Throws<InvalidDataException>(() => Read(script.Replace(group, "sbow"), skill));
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task OperationAndValorRows()
+    {
+        static string Operation(int pool, int tier) =>
+            $"[operation data set]\n[select pool]\n{pool}\n[reward data]\n`normal` 100 1 500 {tier} 0\n[/reward data]\n[/operation data set]\n";
+        var rows = Client110ClearRewardCatalog.DuskyRewards(Operation(2,3) + Operation(4,3)
+            + Operation(5,3) + Operation(6,4) + Operation(7,2) + Operation(8,3)).ToArray();
+        Check.Equal(2,rows.Length);
+        Check.True(rows[0].EndsWith("3 0") && rows[1].EndsWith("4 0"));
+        Check.Throws<InvalidDataException>(() => Client110ClearRewardCatalog.DuskyRewards(Operation(2,4)).ToArray());
+        const string shop = "[NPC]\n1\n[type]\n`[etc shop]`\n[sell info]\n[tab]\n`offer`\n[sell item list]\n"
+            + "[item]\n0\n[index]\n101\n[/item]\n[item]\n3\n[index]\n102\n[/item]\n"
+            + "[/sell item list]\n[/tab]\n[/sell info]\n[ignore verification of the area]\n";
+        Check.True(LocalCommerceCatalog.ParseIndexedValorProducts(shop).SetEquals([101L,102L]));
+        Check.Throws<InvalidDataException>(() => LocalCommerceCatalog.ParseIndexedValorProducts(shop.Replace("\n3\n", "\n0\n")));
+        Check.Throws<InvalidDataException>(() => LocalCommerceCatalog.ParseIndexedValorProducts(shop.Replace("[/item]", "")));
+        Check.Throws<InvalidDataException>(() => LocalCommerceCatalog.ParseIndexedValorProducts(shop + "[price]\n1\n"));
+        Check.Throws<InvalidDataException>(() => LocalPvfNpcShopCatalog.ParseProducts(shop,0,isClient110:true));
+        return Task.CompletedTask;
     }
 
     private static Task NoireAndWhiteNightCinematicAicLayerPropagation()

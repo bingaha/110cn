@@ -5,14 +5,20 @@ using Serve100.Protocol;
 
 namespace Serve100.Host;
 
-internal sealed record Client110ReturnSupport(Client110ReturnCatalog? Catalog)
+internal sealed record Client110ReturnSupport(Client110ReturnCatalog? Catalog, string? DisabledReason = null)
 {
+    // N1977 requires a daily mission and N1978 has only three slots. Keep the new
+    // campaign out of both legacy projection and account initialization.
+    internal static Client110ReturnSupport FromCatalog(Client110ReturnCatalog catalog)
+        => catalog.Layout == Client110ReturnLayout.DailyAndThreeMilestones
+            ? new(catalog) : new(Catalog: null, DisabledReason: catalog.Layout.ToString());
+
     public static Client110ReturnSupport Load(PvfResourceProvider pvf, LocalPvfItemTemplates templates,
         Client110FameCatalog fame, ILocalCollectBoxes? collectBoxes)
     {
         uint Compute(LocalAccountSnapshot account, LocalAssetsSnapshot assets)
             => fame.ComputeFame(account, account.Selected!, assets, collectBoxes);
-        try { return new(Client110ReturnResourceCatalog.Load(pvf, templates) with { FameResolver = Compute }); }
+        try { return FromCatalog(Client110ReturnResourceCatalog.Load(pvf, templates) with { FameResolver = Compute }); }
         catch (FileNotFoundException) { return new(Catalog: null); }
     }
 }

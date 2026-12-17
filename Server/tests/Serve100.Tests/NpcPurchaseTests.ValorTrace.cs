@@ -14,7 +14,7 @@ internal static partial class NpcPurchaseTests
     {
         const string page = "[NPC]\n1\n[type]\n`[etc shop]`\n[sell info]\n[item list]\n13\n[/item list]\n[/sell info]\n";
         const string material = "[stackable type]\n`[material]` 1\n[attach type]\n`[account]`\n[minimum level]\n1\n[usable job]\n`[all]`\n[/usable job]\n";
-        LocalCommerceCatalog? catalog = null;
+        LocalCommerceCatalog? catalog = null, medalOnly = null;
         _ = CommerceTests.FixtureCatalog(prepare:false, change:(texts,indices) =>
         {
             texts["npc/local.npc"] = "[role]\n`[limit trading system]` 0\n[/role]\n";
@@ -44,6 +44,10 @@ internal static partial class NpcPurchaseTests
                     [/trader]
                 [/limit trading system]
                 """;
+            var medalOnlyTexts = new Dictionary<string,string>(texts);
+            medalOnlyTexts["etc/limittradingsystem.cos"] = medalOnlyTexts["etc/limittradingsystem.cos"].Replace("75000","0");
+            medalOnly = LocalCommerceCatalog.Parse(medalOnlyTexts, indices, ResourceBudgetPolicy.Client110);
+            medalOnly.Prepare();
             var client = LocalCommerceCatalog.Parse(texts, indices, ResourceBudgetPolicy.Client110);
             client.Prepare();
             catalog = client;
@@ -86,6 +90,11 @@ internal static partial class NpcPurchaseTests
         Check.Equal(35u,source.Count);
         long gold = fixture.Assets.Gold;
         var sale = new LocalSellCommand(41,1,uint.MaxValue,[new(0,source.Slot,4)]);
+        // A zero price is medal-only. It must not fall back to ordinary NPC sale.
+        Check.True(medalOnly!.ValorTraceTrade!.IsGoldExchange(fixture.Assets,sale with { Shop=2 }));
+        Check.Throws<InvalidDataException>(() => LocalValorTraceTrade.PlanGold(fixture.Account,fixture.Assets,
+            new(sale,now,null),medalOnly));
+        Check.Equal(12u,medalOnly.ResolveNpc(fixture.Account.Selected!,1,uint.MaxValue,12).TemplateId);
         var effect = await executor.ExecuteAsync(sale,fixture.Context(),default);
         using var prepared = effect.Prepared ?? throw new InvalidOperationException("Valor trace sale did not prepare: "+(effect.Outcome as LocalCommerceOutcome)?.Reason);
         Check.True(prepared.Commit() is null);

@@ -26,7 +26,7 @@ internal sealed class LocalDungeonSpecificCardSource
     {
         _luck=luck??ImmutableDictionary<uint,LocalDungeonCardLuckItem>.Empty;
         if(_luck.Any(pair=>!templates.TryGetValue(pair.Key,out var item)||item.Kind==LocalItemKind.Stackable
-            ||pair.Value.Item!=pair.Key||pair.Value.Grade is <1 or >255||pair.Value.Rarity is <0 or >7))
+            ||pair.Value.Item!=pair.Key||pair.Value.Grade is <1 or >255||pair.Value.Rarity is <0 or >8))
             throw new InvalidDataException("Specific card luck metadata is outside its equipment source");
         var selected=dungeons.SelectMany(d=>d.Rows).Where(row=>row.Item>0).Select(row=>(uint)row.Item).ToHashSet();
         if(templates.Any(pair=>!Supported(pair.Value))||templates.Keys.Any(id=>!selected.Contains(id)))

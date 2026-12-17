@@ -25,6 +25,7 @@ internal static class NativeSecondaryDropSourceTests
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
         yield return ("Secondary drop parser preserves named and hell probability rows",Parse);
+        yield return ("Secondary drop tables preserve nine-column rarity layouts and eight-column compatibility",RarityColumns);
     }
 
     public static IEnumerable<(string,Func<Task>)> FullCases()
@@ -50,6 +51,47 @@ internal static class NativeSecondaryDropSourceTests
         var second=LocalDungeonSecondaryDropSource.Parse([("etc/itemdropinfo_monseter_extra.etc",Ordinary,new string('A',64)),
             ("etc/itemdropinfo_monster_hell.etc",Hell,new string('B',64))]);
         Check.True(first.Sources.Select(row=>row.Hash).SequenceEqual(second.Sources.Select(row=>row.Hash)));
+        return Task.CompletedTask;
+    }
+    private static Task RarityColumns()
+    {
+        const string profile="0 599000 993000 993000 1000000 1000001 1000001 1000002 1000004";
+        string hell="""
+            [drop prob count]
+            2
+            [dungeon difficulty drop prob]
+            1 44 0 0 0 0 0 45 200 335 875 1000 1400 1000
+            [basis of rarity dicision]
+            2
+            """+"\n"+profile+"\n"+profile.Replace("1000004","1000005",StringComparison.Ordinal);
+        var parsedHell=LocalDungeonSecondaryDropSource.Parse("etc/itemdropinfo_monster_hell.etc",hell,new string('A',64));
+        Check.Equal(9,parsedHell.RarityColumns);
+        Check.Equal(18,parsedHell.RarityThresholds.Length);
+        const string legacyProfile="0 599000 993000 993000 1000000 1000001 1000001 1000002";
+        string legacyHellText="""
+            [drop prob count]
+            2
+            [dungeon difficulty drop prob]
+            1 44 0 0 0 0 0 45 200 335 875 1000 1400 1000
+            [basis of rarity dicision]
+            2
+            """+"\n"+legacyProfile+"\n"+legacyProfile.Replace("1000002","1000003",StringComparison.Ordinal);
+        var legacyHell=LocalDungeonSecondaryDropSource.Parse("etc/itemdropinfo_monster_hell.etc",legacyHellText,new string('A',64));
+        Check.Equal(8,legacyHell.RarityColumns);
+        Check.Equal(16,legacyHell.RarityThresholds.Length);
+        string rarity=string.Join('\n',Enumerable.Repeat(profile.Replace("1000004","1000005",StringComparison.Ordinal),4));
+        string extra="[drop prob count]\n1\n[drop prob]\n1 5 10000 0 0 0 0\n[basis of rarity dicision]\n"+rarity;
+        foreach(string path in new[]{"etc/itemdropinfo_monseter_extra.etc","etc/itemdropinfo_object.etc"})
+        {
+            var parsed=LocalDungeonSecondaryDropSource.Parse(path,extra,new string('B',64));
+            Check.Equal(9,parsed.RarityColumns);
+            Check.Equal(36,parsed.RarityThresholds.Length);
+        }
+        var tower=LocalDungeonSecondaryDropSource.Parse("etc/itemdropinfo_togclearreward.etc",
+            NativeClearRewardResourceTests.NineRaritySource(),new string('C',64));
+        Check.Equal(9,tower.RarityColumns);
+        Check.Equal(9,tower.RarityThresholds.Length);
+        Check.Equal(9,tower.TowerClearReward!.Native.RarityColumns);
         return Task.CompletedTask;
     }
 

@@ -73,7 +73,7 @@ public sealed partial class LocalPvfItemTemplates : ILocalItemTemplates, ILocalM
             string cacheKind = title ? isClient110?"ordinary-title-template-110-v1":"ordinary-title-template-v1"
                 : id == LocalClient110GrowthRules.BakalWeaponEffectTicketTemplate
                 ? "ordinary-template-bakal-effect-v1" : masteryCapsule ? "ordinary-template-110-achievement-capsule-v2"
-                : isClient110 ? "ordinary-template-110-v9" : "ordinary-template";
+                : isClient110 ? "ordinary-template-110-v10" : "ordinary-template";
             var parsed=_resources.Cached(cacheKind,id.ToString(CultureInfo.InvariantCulture)+"|"+path,()=>
             {
                 string hash=Hash();
@@ -402,21 +402,33 @@ public sealed partial class LocalPvfItemTemplates : ILocalItemTemplates, ILocalM
             || sharedSubtype!=0 && CommerceResourceTexts.Section(definition,"item group name").Trim()!=(sharedSubtype==10?"`cloth stuff`":"`cube stuff`")))
             throw new InvalidDataException("Shared material requires its exact pinned permission and classification shape");
         bool finishPointRecovery=!equipment&&(id is 6500 or 6501);
+        bool stone=false;
         ushort first,last,worn=ushort.MaxValue,durability=0;uint limit;LocalItemKind kind;
         if(equipment)
         {
             string type=CommerceResourceTexts.Section(definition,"equipment type").Trim();
             var match=Regex.Match(type,@"^`\[([^\]]+)\]`(?:\s+\d+)?$");if(!match.Success)throw new InvalidDataException("Equipment type grammar unsupported");
             string label=match.Groups[1].Value.ToLowerInvariant();
+            stone=isClient110 && label=="amalgamation stone";
+            if(stone)
+            {
+                var script=new GiftResourceScript(definition);
+                if(!Regex.IsMatch(type,@"^`\[amalgamation stone\]`\s+21$")
+                    ||script.Section("item group name")!="`amalgamation stone`"
+                    ||!Regex.IsMatch(script.Section("amalgamation part"),@"^`\[(coat|shoulder|pants|waist|shoes|amulet|wrist|ring|support|magic stone|earring)\]`$")
+                    ||!script.Section("impossible contents").Contains("`enable equip`",StringComparison.Ordinal)
+                    ||script.Section("durability").Length!=0)
+                    throw new InvalidDataException("Unsupported fusion stone equipment definition");
+            }
             // Pinned100 CharacterPackets.ActorSlot converts source internal slots into the native worn space.
-            worn=label switch {"weapon"=>12,"title name"=>13,"coat"=>14,"shoulder"=>15,"pants"=>16,"waist"=>18,"shoes"=>17,
+            worn=label switch {"amalgamation stone" when stone=>ushort.MaxValue,"weapon"=>12,"title name"=>13,"coat"=>14,"shoulder"=>15,"pants"=>16,"waist"=>18,"shoes"=>17,
                 "amulet"=>19,"wrist"=>20,"ring"=>21,"support"=>22,"magic stone"=>23,"earring"=>25,"flag"=>32,
                 "support weapon"=>24,"name tag"=>30,"charm"=>31,"talisman"=>34,"talisman addition"=>35,"talisman third"=>36,
                 _=>throw new InvalidDataException("Special equipment requires an independent detail owner")};
             kind=label=="weapon"?LocalItemKind.Weapon:LocalItemKind.Equipment;first=9;last=64;limit=1;
             // Titles, accessories and special equipment have no native durability; do not synthesize 45/45.
             bool durabilityFree=label is "title name" or "amulet" or "wrist" or "ring" or "support" or "magic stone" or "earring";
-            durability=checked((ushort)Integer(CommerceResourceTexts.Section(definition,"durability"),durabilityFree || label is "flag" or "weapon"?0u:1u,ushort.MaxValue,fallback:durabilityFree?0u:45u));
+            if(!stone)durability=checked((ushort)Integer(CommerceResourceTexts.Section(definition,"durability"),durabilityFree || label is "flag" or "weapon"?0u:1u,ushort.MaxValue,fallback:durabilityFree?0u:45u));
         }
         else
         {
@@ -447,10 +459,10 @@ public sealed partial class LocalPvfItemTemplates : ILocalItemTemplates, ILocalM
             first=(ushort)start;last=(ushort)end;
             kind=LocalItemKind.Stackable;limit=Integer(CommerceResourceTexts.Section(definition,"stack limit"),1,uint.MaxValue,fallback:uint.MaxValue);
         }
-        var qualification=ParseQualification(definition,kind,jobsMask32,tokens,questWeapon);
+        var qualification=ParseQualification(definition,kind,jobsMask32,tokens,questWeapon,isClient110);
         bool archerPermitted=jobsMask32!=uint.MaxValue&&(jobsMask32&(1u<<16))!=0;
         var template=new LocalItemTemplate(id,kind,first,last,worn,limit,durability,(byte)minimum,jobs,hash)
-            {WornSlotIsNative=kind==LocalItemKind.Equipment,WeaponQualification=qualification,MonsterCard=monsterCard,ArcherPermitted=archerPermitted};
+            {AmalgamationStone=stone,WornSlotIsNative=kind==LocalItemKind.Equipment&&!stone,WeaponQualification=qualification,MonsterCard=monsterCard,ArcherPermitted=archerPermitted};
         if(unlimitedOwl)template=template with {PvfGiftItem=true};
         if(monsterCard||oculusCard||!equipment && CommerceResourceTexts.Section(definition,"stackable type").Trim()=="`[enchant waste]` 0")
         {
@@ -502,7 +514,7 @@ public sealed partial class LocalPvfItemTemplates : ILocalItemTemplates, ILocalM
         return true;
     }
     private static LocalWeaponQualification ParseQualification(string definition,LocalItemKind kind,uint jobsMask32,
-        IReadOnlyList<LocalItemRequirementToken>? tokens,bool pinnedQuest)
+        IReadOnlyList<LocalItemRequirementToken>? tokens,bool pinnedQuest,bool isClient110)
     {
         const string open="[required job skill]",close="[/required job skill]";
         int starts=QualificationStart.Matches(definition).Count;
@@ -512,7 +524,7 @@ public sealed partial class LocalPvfItemTemplates : ILocalItemTemplates, ILocalM
         {
             if(starts!=0||ends!=0||tokens?.Any(t=>t.Type==3&&t.Text is open or close)==true)
                 throw new InvalidDataException("Weapon cannot combine scalar and per-job skill qualifications");
-            return ParseLegacyQualification(definition,kind,jobsMask32,tokens,pinnedQuest);
+            return ParseLegacyQualification(definition,kind,jobsMask32,tokens,pinnedQuest,isClient110);
         }
         if(starts==0 && ends==0)
         {
@@ -545,7 +557,7 @@ public sealed partial class LocalPvfItemTemplates : ILocalItemTemplates, ILocalM
         return new(true,rows.OrderBy(x=>x.Job).ToImmutableArray());
     }
     private static LocalWeaponQualification ParseLegacyQualification(string definition,LocalItemKind kind,uint jobsMask32,
-        IReadOnlyList<LocalItemRequirementToken>? tokens,bool pinnedQuest)
+        IReadOnlyList<LocalItemRequirementToken>? tokens,bool pinnedQuest,bool isClient110)
     {
         // Native token0FF8 reads one I32 into equipment resource+748; the
         // instance copies that static skill requirement from its template.
@@ -557,7 +569,8 @@ public sealed partial class LocalPvfItemTemplates : ILocalItemTemplates, ILocalM
             ||LegacyQualificationField.Matches(definition).Count!=1
             ||FieldsInScope(definition,"required skill",[]).Count!=1
             ||!ushort.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out ushort skill)
-            ||!LegacySkillJobs(skill,jobsMask32))
+            ||!LegacySkillJobs(skill,jobsMask32) && !(isClient110 && jobsMask32==(1u<<16)
+                && (skill,CommerceResourceTexts.Section(definition,"item group name").Trim()) is (74,"`cbow`") or (106,"`ebow`")))
             throw new InvalidDataException("Legacy weapon skill differs from its verified native job family");
         if(tokens is null)
         {

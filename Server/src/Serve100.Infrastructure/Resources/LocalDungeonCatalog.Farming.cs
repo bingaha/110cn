@@ -9,6 +9,17 @@ public sealed partial class LocalDungeonCatalog
 {
     private sealed record FarmingBranch(int Gate,ushort RequiredQuest,LocalDungeonDefinition Dungeon,ushort GuideQuest=0);
     private static readonly ImmutableArray<uint> FarmingIds=LocalFarmingDungeonRules.OrdinaryIds.AddRange(LocalFarmingDungeonRules.ChallengeIds);
+
+    internal static IEnumerable<(uint Id,string Path)> FarmingEntries(ResourceIndex dungeons,ImmutableHashSet<uint> removed)
+    {
+        foreach(uint id in FarmingIds)
+        {
+            if(removed.Contains(id))continue;
+            if(!dungeons.Entries.TryGetValue(id,out string? path))
+                throw new InvalidDataException($"Farming dungeon {id} is missing from the dungeon index");
+            yield return (id,path);
+        }
+    }
     private bool FarmingAllowed(FarmingBranch branch,LocalCharacter character)=>character.Gameplay.Initialized
         &&character.Level>=branch.Dungeon.MinimumLevel
         &&(IsClient110||(character.Gameplay.Quests.Cleared.GetValueOrDefault(branch.RequiredQuest)!=0

@@ -278,6 +278,8 @@ public static partial class Program
                     host.Services.GetRequiredService<MySqlStateStore>().InitializeAradGabriel(aradGabriel, client110InitTemplates!.Get);
                 if (host.Services.GetService<Client110ReturnSupport>()?.Catalog is { } returnCatalog)
                     await host.Services.GetRequiredService<MySqlStateStore>().InitializeClient110ReturnAsync(returnCatalog, cloudEnabled, default);
+                else if (host.Services.GetService<Client110ReturnSupport>()?.DisabledReason is { } returnReason)
+                    log.LogWarning("Client110ReturnDisabled Reason={Reason}", returnReason);
                 if (host.Services.GetService<Client110CardLotterySupport>()?.Catalog is { } cardLotteryCatalog)
                 {
                     var templates = host.Services.GetRequiredService<LocalPvfItemTemplates>();
@@ -291,6 +293,8 @@ public static partial class Program
                     commerce?.PrepareGiftBoxes(lotteryBoxes, templates);
                     host.Services.GetRequiredService<MySqlStateStore>().SetClient110CardLotteryCatalog(cardLotteryCatalog);
                 }
+                else if (host.Services.GetService<Client110CardLotterySupport>()?.DisabledReason is { } lotteryReason)
+                    log.LogWarning("Client110CardLotteryDisabled Reason={Reason}", lotteryReason);
                 if (host.Services.GetService<Client110ExchangePaymentItemSupport>()?.Catalog is { } exchangePaymentItemCatalog)
                 {
                     host.Services.GetRequiredService<MySqlStateStore>().SetClient110ExchangePaymentItemCatalog(exchangePaymentItemCatalog);

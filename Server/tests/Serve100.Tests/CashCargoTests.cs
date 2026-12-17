@@ -48,6 +48,12 @@ internal static class CashCargoTests
             var definitions=Definitions();definitions[57]+=extra;
             Check.Throws<InvalidDataException>(()=>LocalCashCargoCatalog.Parse(CatalogText,definitions));
         }
+        var display=Definitions();
+        display[57]+="[cerashop detail info template]\n6\n";
+        Check.Equal(15,LocalCashCargoCatalog.Parse(CatalogText,display,includeExtendedStages:true).Length);
+        Check.Throws<InvalidDataException>(()=>LocalCashCargoCatalog.Parse(CatalogText,display));
+        display[57]=display[57].Replace("template]\n6","template]\n7");
+        Check.Throws<InvalidDataException>(()=>LocalCashCargoCatalog.Parse(CatalogText,display,includeExtendedStages:true));
         var bad=Definitions();bad[57]=Definition.Replace("`[trade]`","`[account]`");
         Check.Throws<InvalidDataException>(()=>LocalCashCargoCatalog.Parse(CatalogText,bad));
         Check.Equal(0,LocalCashCargoCatalog.Parse("[item etc]\n[/item etc]\n",Definitions()).Length);

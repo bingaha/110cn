@@ -156,6 +156,9 @@ public sealed class LocalDungeonEquipmentGenerationParameters
 
     public byte Roll(int rarity,int gap,Func<ulong,ulong> draw)
     {
+        // The native [drop upgrade rarity] table declares only the eight
+        // named labels common..mythology (rarity 0..7). 34.3.5.6's ninth
+        // drop-rarity column is not a declared upgrade-weight bucket.
         if(rarity is <0 or >7)throw Invalid("rarity input");
         if(!Rarities.TryGetValue(rarity,out var weights)||weights.IsEmpty)return 0;
         long total=weights.Sum(row=>(long)row.Weight);

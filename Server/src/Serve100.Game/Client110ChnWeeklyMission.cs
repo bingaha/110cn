@@ -38,6 +38,16 @@ public sealed record Client110ChnWeeklyMissionCatalogData(
 
     public bool IsEnabled => Missions is { Count: > 0 } && Categories is { Count: > 0 };
 
+    public ImmutableHashSet<uint> RetiredDungeonIds { get; init; } = [];
+
+    public bool RequiresRetiredDungeon(Client110ChnWeeklyMissionDefinition mission) => mission.Type switch
+    {
+        6 => LocalFarmingDungeonRules.ChallengeIds.All(RetiredDungeonIds.Contains),
+        0 => mission.DungeonTypes is [var type] && type.Equals("storm lane dungeon", StringComparison.OrdinalIgnoreCase)
+            && RetiredDungeonIds.Contains(LocalStormLaneRules.NormalIds[0]),
+        _ => false
+    };
+
     public Client110ChnWeeklyMissionDefinition? GetMission(int id)
         => Missions is not null && Missions.TryGetValue(id, out var m) ? m : null;
 
@@ -324,8 +334,11 @@ public static class Client110ChnWeeklyMissionRules
                     int missionId = request.MissionIds[i];
                     if (!cat.SelectGroups.TryGetValue(groupId, out var allowed) || !allowed.Contains(missionId))
                         return (null, $"第 {groupId} 组任务 {missionId} 不属于阶段 {request.Category}", 1);
-                    if (catalog.GetMission(missionId) is null)
+                    if (catalog.GetMission(missionId) is not { } mission)
                         return (null, $"未知每周任务 ID: {missionId}", 1);
+                    // Keep the original mission for already-cleared slots and pending mail claims.
+                    if (catalog.RequiresRetiredDungeon(mission))
+                        return (null, $"当前版本已移除每周任务 {missionId} 所需的地下城", 1);
                     if (!usedIds.Add(missionId))
                         return (null, $"重复选择了任务 {missionId}", 1);
                     slots.Add(new Client110ChnWeeklyMissionSlotState(checked((ushort)missionId), 0, false));
@@ -465,7 +478,8 @@ public static class Client110ChnWeeklyMissionRules
         Client110ChnWeeklyMissionCommand evt,
         Client110ChnWeeklyMissionCatalogData catalog)
     {
-        if (currentProgress >= def.ClearTarget)
+        if (currentProgress >= def.ClearTarget || catalog.RetiredDungeonIds.Contains(evt.DungeonId)
+            || catalog.RequiresRetiredDungeon(def))
             return currentProgress;
 
         bool matched = false;
@@ -495,9 +509,7 @@ public static class Client110ChnWeeklyMissionRules
                 break;
 
             case 6: // 挑战模式（任务 27）
-                matched = evt.IsChallengeMode
-                    || evt.DungeonId is 100000199u or 100000209u or 100000210u or 100000211u
-                        or 100000212u or 100000214u or 100000215u;
+                matched = evt.IsChallengeMode || LocalFarmingDungeonRules.Challenge(evt.DungeonId);
                 break;
 
             case 7: // 被深渊蚕食的圣殿（任务 11）

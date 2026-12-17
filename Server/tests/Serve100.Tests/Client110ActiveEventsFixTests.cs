@@ -18,6 +18,7 @@ internal static class Client110ActiveEventsFixTests
         yield return ("110CN C680/ACK680 asymmetric 7B reject and 45B accept wire contract", EventReward680WireAndHandler);
         yield return ("110CN C1873/ACK1873/N2035 epic theory query sync returns 361B N2035 and 5B ACK", EpicTheory1873WireAndHandler);
         yield return ("110CN Event 2699 CardLottery (瑞兔送福) C2144/ACK2144/N2447 full gameplay, mail delivery, and PVF boxes", CardLottery2699EndToEndAndPvfBoxes);
+        yield return ("110CN CardLottery distinguishes 2023 tickets and 2024 treasure hunt without opening legacy rewards", CardLotteryEditions);
         yield return ("110CN cloud audit fixes: common-inventory mail claim (490713643), warrior roar potion (2600655), 7123 difficulty 1", CloudAuditFixes20261203);
         yield return ("110CN cloud audit 2026-12-04 P0/P1: C19 occupied cargo relocate, C33 HuntMonster 0x10, C34 ClearMap layer & 110CN damage fonts", CloudAuditP0P1Fixes20261204);
         yield return ("110CN cloud audit 2026-12-04 batch 9 opcodes: C65/C209/C316/C404/C500/C798/C1526/C1676/C1921 wire & handlers", CloudAuditBatch9Opcodes20261204);
@@ -261,6 +262,90 @@ internal static class Client110ActiveEventsFixTests
         Check.Equal(5, BinaryPrimitives.ReadInt32LittleEndian(ack1873.Body.AsSpan(1, 4)));
     }
 
+    private static async Task CardLotteryEditions()
+    {
+        static string Mission(string type, int target, int? repeats) => $"""
+            [mission info]
+            [mission type] `{type}`
+            [condition] 1
+            [target point] {target}
+            [reward] 100 1
+            {(repeats.HasValue ? $"[repeat count] {repeats}" : "")}
+            [/mission info]
+            """;
+        const string cards = """
+            [card list] `gold_3` `gold_2` [/card list]
+            [joker card prob] 10
+            [joker card max count] 3
+            [joker card reward] 101 1
+            """;
+        string sets = string.Join("\n", Enumerable.Range(0, 14).Select(i => $"""
+            [card set info]
+            [card set index] {i}
+            {cards}
+            [prob] 1
+            [max count] 1
+            [reward] 102 1
+            [hidden reward] 103 1
+            [reward grade] 1
+            [/card set info]
+            """));
+        string Script(bool modern) => $"""
+            [normal game info]
+            [ticket item index] 10
+            {(modern ? "[ticket item count] 3" : "")}
+            [special card set index] 99
+            [special card set info]
+            {cards}
+            [/special card set info]
+            [/normal game info]
+            [hidden game info]
+            {(modern ? "" : "[ticket item index] 11")}
+            [hidden game prob] 10000
+            [/hidden game info]
+            [mission info list]
+            {Mission("bonus", modern ? 3 : 5, modern ? 99999 : null)}
+            {Mission("special", 1, modern ? 1 : null)}
+            {(modern ? Mission("play", 6, 1) : "")}
+            [/mission info list]
+            [card set list]
+            {sets}
+            [/card set list]
+            """;
+        static Client110CardLotteryCatalog Parse(string text) => Client110CardLotteryResourceCatalog.Parse(text,
+            id => new LocalItemTemplate(id, LocalItemKind.Stackable, 65, 120, ushort.MaxValue, 999, 0, 1, ushort.MaxValue, new('A', 64)));
+        var rabbit = Parse(Script(false));
+        Check.Equal(11u, rabbit.HiddenTicket!.TemplateId);
+        Check.Equal(1, rabbit.NormalTicketCount);
+        Check.True(new Client110CardLotterySupport(rabbit).Catalog == rabbit);
+        Check.Throws<InvalidDataException>(() => Parse(Script(false).Replace("[ticket item index] 11", "")));
+        string script = Script(true);
+        Check.Throws<InvalidDataException>(() => Parse(script.Replace("[repeat count] 99999", "[repeat count] 0")));
+        Check.Throws<InvalidDataException>(() => Parse(script.Replace("[ticket item count] 3", "[ticket item count] 0")));
+        var hunt = Parse(script);
+        Check.True(hunt.HiddenTicket is null);
+        Check.Equal(3, hunt.NormalTicketCount);
+        Check.Equal(99999, hunt.Missions[0].RepeatCount);
+        Check.Equal(6, hunt.Missions[2].TargetPoint);
+        Check.True(new Client110CardLotterySupport(hunt) is { Catalog: null, DisabledReason: not null });
+        var events = Client110FestivalCatalog.LoadFromDirectory(Path.Combine(Program.Root, "Data", "110CN"));
+        var filtered = events.WithoutEvent(Client110FestivalItemsPackets.CardLotteryEventId);
+        Check.True(events.GetActiveEventIds().Contains((ushort)2699));
+        Check.True(filtered.GetActiveEventIds().SequenceEqual(events.GetActiveEventIds().Where(id => id != 2699)));
+        var handlers = Client110FestivalItemsModule.BuildCommandHandlers(filtered, null, () => DateTimeOffset.UnixEpoch);
+        var sent = new List<WirePacket>();
+        await using var session = new GameSession(16, new StubExecutor());
+        var context = new RouteContext(session, (frame, _) =>
+        {
+            sent.Add(PacketCodec.Decode(frame, TransportKind.Game, PacketDirection.ServerToClient));
+            return ValueTask.CompletedTask;
+        }, (_, _) => ValueTask.CompletedTask) { Client110Bridge = true };
+        var request = new WirePacket(TransportKind.Game, PacketDirection.ClientToServer, 1, 2144, 7, false, new byte[21], []);
+        var result = await handlers[2144].HandleAsync(request, context, CancellationToken.None);
+        Check.Equal("Client110CardLotteryRejected", result.Outcome);
+        Check.True(sent.Single().Body.SequenceEqual(Client110FestivalItemsPackets.CardLotteryRejected3()));
+    }
+
     private static Task CardLottery2699EndToEndAndPvfBoxes()
     {
         // 1. Wire codec checks: C2144 (21B/32B), ACK2144 (13B accept / 3B reject), N2447 (79B)
@@ -299,7 +384,7 @@ internal static class Client110ActiveEventsFixTests
                 var itemTemplates = new LocalPvfItemTemplates(pvf);
                 catalog = Client110CardLotteryResourceCatalog.Load(pvf, itemTemplates);
                 Check.Equal(490713534u, catalog.NormalTicket.TemplateId);
-                Check.Equal(490713536u, catalog.HiddenTicket.TemplateId);
+                Check.Equal(490713536u, catalog.HiddenTicket!.TemplateId);
                 Check.Equal(99, catalog.SpecialCardSetIndex);
                 Check.Equal(14, catalog.CardSets.Length);
                 Check.Equal(2, catalog.Missions.Length);
@@ -372,7 +457,7 @@ internal static class Client110ActiveEventsFixTests
         long nowSec = 1764750000L;
         var now = DateTimeOffset.FromUnixTimeSeconds(nowSec);
         var normalTicketGrant = LocalGiftBoxRules.Grant(catalog.NormalTicket, 10, now);
-        var hiddenTicketGrant = LocalGiftBoxRules.Grant(catalog.HiddenTicket, 3, now);
+        var hiddenTicketGrant = LocalGiftBoxRules.Grant(catalog.HiddenTicket!, 3, now);
         var baseAssets = new LocalAssetsSnapshot(owner, 1, character.Id, character.Revision, []);
         var assets = MaterializeIds(LocalAssetMutations.PlanChange(account, baseAssets, [], [normalTicketGrant, hiddenTicketGrant], new()));
         account = account with

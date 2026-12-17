@@ -732,6 +732,11 @@ public static partial class Client110AdvancedDungeonModule
         CancellationToken token)
     {
         var scope = runtime.ResolveMeisterScope(context, charId);
+        if (runtime.Bonuses is { HasForestRewards: false })
+        {
+            await SendReplyAsync(context,packet.Opcode,packet.Sequence,Client110AdvancedDungeonPackets.AckUnknownForestStartFailure(4),token);
+            return new("Client110UnknownForestStartRejected","No verified forest settlement in this PVF");
+        }
         uint targetDungeon=scope.Roster?.Settings.SemiRaidMode==1?UnknownForestEvilDungeonId:UnknownForestNormalDungeonId;
         if(scope.Roster is {} roster&&roster.Leader!=context.Session.Id)
         {

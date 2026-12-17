@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Serve100.Game;
@@ -115,6 +116,7 @@ internal static partial class DungeonDropResourceTests
         yield return ("First hunt warm history lookup stays bounded by target monster code",FirstHuntTargetedHistory);
         yield return ("First hunt scales only main equipment and consumes qualification despite extra or restrictions",FirstHuntSampling);
         yield return ("Native monster drop channels independently produce gold stackables and equipment",NativeChannels);
+        yield return ("Native monster drops accept thirty-six rarity thresholds and rarity eight while rejecting out-of-domain candidates",NineColumnRarity);
         yield return ("Creature artifact channels retain generic equipment eligibility and extra precedence without luck debit",ArtifactChannels);
         yield return ("Native ground recipes and throwable consumables preserve acquisition and unsupported weights",GroundConsumables);
         yield return ("Recipe channels exclude materials and throws while generic channels retain recipes without rerolls",RecipeChannels);
@@ -310,6 +312,48 @@ internal static partial class DungeonDropResourceTests
         // A native stack is bounded by its PVF template, not by the former
         // Oculus-only 1..5/23..28 quantity check.
         LocalDungeonDropRules.ValidateReward(stacks[0] with {StackCount=29});
+        return Task.CompletedTask;
+    }
+    private static Task NineColumnRarity()
+    {
+        var definition=Definition();
+        const string profile="0 0 0 0 0 0 0 0 1000005";
+        int start=NativeGround.IndexOf("[basis of rarity dicision]",StringComparison.Ordinal);
+        int end=NativeGround.IndexOf("[party member drop bonusrate]",start,StringComparison.Ordinal);
+        string ground=NativeGround[..start]+"[basis of rarity dicision]\n"
+            +string.Join('\n',Enumerable.Repeat(profile,4))+"\n"+NativeGround[end..];
+        ground=ground.Replace("1 5 10000 10000 10000 10000 0","1 5 0 0 10000 0 0",StringComparison.Ordinal);
+        var equipment=LocalDungeonDropCatalog.ParseEquipment(10,
+            Equipment.Replace("[rarity]\n0","[rarity]\n8",StringComparison.Ordinal),DefinitionHash);
+        var stackable=LocalDungeonDropCatalog.ParseStackable(11,
+            Stackable.Replace("[rarity]\n0","[rarity]\n8",StringComparison.Ordinal),DefinitionHash);
+        Check.Equal(8,equipment.Rarity);
+        Check.Equal(8,stackable.Rarity);
+        Check.True(equipment.Template is not null&&stackable.Template is not null);
+        Check.Throws<InvalidDataException>(()=>LocalDungeonDropCatalog.Parse(Common,NativeGround,[equipment],[definition]));
+        var legacy=LocalDungeonDropCatalog.Parse(Common,NativeGround,
+            [equipment with {Rarity=7}],[definition]);
+        Check.Equal(1,legacy.PoolCount);
+        var catalog=LocalDungeonDropCatalog.Parse(Common,ground,[equipment],[definition]);
+        Check.Equal(1,catalog.PoolCount);
+        var roll=catalog.Roll(Run(definition),402,definition.Start.Monsters[0]);
+        Check.Equal(1,roll.Length);
+        Check.Equal(10U,roll[0].Template!.TemplateId);
+        var stackCatalog=LocalDungeonDropCatalog.Parse(Common,
+            ground.Replace("1 5 0 0 10000 0 0","1 5 0 10000 0 0 0",StringComparison.Ordinal),
+            [stackable],[definition]);
+        var stackRoll=stackCatalog.Roll(Run(definition),402,definition.Start.Monsters[0]);
+        Check.Equal(1,stackRoll.Length);
+        Check.Equal(11U,stackRoll[0].Template!.TemplateId);
+        Check.Equal(1U,stackRoll[0].StackCount);
+        LocalDungeonDropRules.ValidateReward(stackRoll[0]);
+        foreach(int invalid in new[]{9,10})
+            Check.Throws<InvalidDataException>(()=>LocalDungeonDropCatalog.ParseEquipment(10,
+                Equipment.Replace("[rarity]\n0","[rarity]\n"+invalid.ToString(CultureInfo.InvariantCulture)),DefinitionHash));
+        string tenColumns=NativeGround[..start]+"[basis of rarity dicision]\n"
+            +string.Join('\n',Enumerable.Repeat("0 0 0 0 0 0 0 0 0 1000005",4))+"\n"+NativeGround[end..];
+        Check.Throws<InvalidDataException>(()=>LocalDungeonDropCatalog.Parse(
+            Common,tenColumns,[equipment with {Rarity=7}],[definition]));
         return Task.CompletedTask;
     }
     private static Task GroundConsumables()

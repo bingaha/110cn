@@ -107,6 +107,7 @@ internal static class NativeClearRewardResourceTests
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
         yield return ("Native clear reward source preserves profiles and PVF scales",Parse);
+        yield return ("Native clear reward source accepts nine rarity columns and rejects out-of-domain layouts",RarityColumns);
         yield return ("Native clear reward source rejects noncontiguous profiles",Reject);
     }
 
@@ -157,6 +158,23 @@ internal static class NativeClearRewardResourceTests
         Check.Equal((uint)2,source.Native.GoldCardBlankItems[0].Quantity);
         Check.Equal(1,source.Native.PcroomCardBlankItems.Length);
         Check.Equal((uint)7454,source.Native.PcroomCardBlankItems[0].Item);
+        return Task.CompletedTask;
+    }
+    internal static string NineRaritySource()
+        =>Source.Replace("800000 999900 999900 1000000 1000001 1000002 1000003 1000004",
+            "800000 999900 999900 1000000 1000001 1000002 1000003 1000004 1000005",StringComparison.Ordinal);
+    private static Task RarityColumns()
+    {
+        var source=LocalDungeonClearRewardSource.Parse(NineRaritySource(),new string('A',64));
+        Check.Equal(9,source.Native.RarityColumns);
+        Check.Equal(9,source.Native.RarityThresholds.Length);
+        Check.Equal((uint)1000005,source.Native.RarityThresholds[^1]);
+        Check.Throws<InvalidDataException>(()=>LocalDungeonClearRewardSource.Parse(
+            NineRaritySource().Replace("1000005","1000006",StringComparison.Ordinal),new string('A',64)));
+        Check.Throws<InvalidDataException>(()=>LocalDungeonClearRewardSource.Parse(
+            NineRaritySource().Replace("1000005","1000004 1000005",StringComparison.Ordinal),new string('A',64)));
+        Check.Throws<InvalidDataException>(()=>LocalDungeonClearRewardSource.Parse(
+            NineRaritySource().Replace("1000003 1000004 1000005","1000004 1000003 1000005",StringComparison.Ordinal),new string('A',64)));
         return Task.CompletedTask;
     }
     private static Task Reject()

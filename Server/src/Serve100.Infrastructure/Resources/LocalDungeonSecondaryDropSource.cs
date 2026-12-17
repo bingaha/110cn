@@ -56,6 +56,10 @@ public sealed class LocalDungeonSecondaryDropSource
         // denominator or an item identity.
         public ImmutableArray<ProbabilityRow> ProbabilityRows {get;init;}=[];
         public ImmutableArray<uint> RarityThresholds {get;init;}=[];
+        // Native profiles store one cumulative threshold column per rarity
+        // level. 100-cap tables use 8 columns; 34.3.5.6 extends each profile
+        // to 9 columns for rarity 0..8.
+        public int RarityColumns {get;init;}=8;
         public ImmutableArray<decimal> DifficultyBonus {get;init;}=[];
         public ImmutableArray<decimal> PartyBonus {get;init;}=[];
         public ImmutableArray<decimal> MonsterBonus {get;init;}=[];
@@ -124,10 +128,12 @@ public sealed class LocalDungeonSecondaryDropSource
         Snapshot snapshot;
         try
         {
+            var rarityValues=RarityValues(text,kind,count);
             snapshot=new Snapshot(path,hash,kind,probabilityTag,count,profiles,sections)
             {
                 ProbabilityRows=ProbabilityRows(probabilityTag,profiles,count),
-                RarityThresholds=RarityValues(text,probabilityTag,count),
+                RarityThresholds=rarityValues.Values,
+                RarityColumns=rarityValues.Columns,
                 DifficultyBonus=OptionalDecimals(text,"dungeon difficulty drop bonusrate",25),
                 PartyBonus=path.EndsWith("itemdropinfo_togclearreward.etc",StringComparison.OrdinalIgnoreCase)
                     ?[]:OptionalDecimals(text,"party member drop bonusrate",20),
@@ -207,14 +213,18 @@ public sealed class LocalDungeonSecondaryDropSource
             throw new InvalidDataException("PVF secondary drop section contains an invalid signed value: "+tag);
         return tokens.Select(token=>int.Parse(token,NumberStyles.Integer,CultureInfo.InvariantCulture)).ToImmutableArray();
     }
-    private static ImmutableArray<uint> RarityValues(string text,string probabilityTag,int declared)
+    private static (ImmutableArray<uint> Values,int Columns) RarityValues(string text,SourceKind kind,int declared)
     {
         var values=OptionalUnsigned(text,"basis of rarity dicision");
         // monster_hell prefixes the rarity profiles with their native profile
         // count; the other secondary tables store the threshold rows directly.
-        if(probabilityTag=="dungeon difficulty drop prob"&&values.Length==declared*8+1&&values[0]==declared)
-            return values[1..];
-        return values;
+        if(kind==SourceKind.MonsterHell&&values.Length>=1&&values[0]==declared&&values.Length-1 is 16 or 18)
+            return (values[1..],(values.Length-1)/2);
+        int profiles=kind==SourceKind.MonsterHell?2:kind==SourceKind.TowerClearReward?1:4;
+        if(values.Length%profiles==0&&values.Length/profiles is 8 or 9)
+            return (values,values.Length/profiles);
+        // Keep the historical lenient projection for bounded synthetic rows.
+        return (values,8);
     }
     private static ImmutableArray<ItemDropWindow> ParseItemDropWindows(ImmutableArray<uint> values)
     {

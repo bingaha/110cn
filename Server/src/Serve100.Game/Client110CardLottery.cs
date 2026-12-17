@@ -23,7 +23,10 @@ public sealed record Client110CardLotteryMission(
     string MissionType,
     int Condition,
     int TargetPoint,
-    Client110CardLotteryRewardSpec Reward);
+    Client110CardLotteryRewardSpec Reward)
+{
+    public int RepeatCount { get; init; } = 1;
+}
 
 public sealed record Client110CardLotterySpecialSet(
     int Index,
@@ -48,7 +51,7 @@ public sealed record Client110CardLotteryCardSet(
 
 public sealed record Client110CardLotteryCatalog(
     LocalItemTemplate NormalTicket,
-    LocalItemTemplate HiddenTicket,
+    LocalItemTemplate? HiddenTicket,
     int SpecialCardSetIndex,
     Client110CardLotterySpecialSet SpecialSet,
     int HiddenGameProb,
@@ -60,6 +63,9 @@ public sealed record Client110CardLotteryCatalog(
     public const string MailTitle = "瑞兔送福";
     public const string MailBody = "恭喜！\n获得了以下奖励。";
     public string ResourceHash { get; init; } = "";
+    public int NormalTicketCount { get; init; } = 1;
+    public bool SupportsRabbitEvent => HiddenTicket is not null && NormalTicketCount == 1
+        && Missions.Length == 2 && Missions.All(mission => mission.RepeatCount == 1);
 }
 
 public sealed record Client110CardLotteryState
@@ -184,6 +190,9 @@ public static class Client110CardLotteryRules
         long nowSeconds,
         Func<uint, uint>? random = null)
     {
+        // The two-ticket 2023 account state and reward proof do not represent the 2024 treasure hunt.
+        if (!catalog.SupportsRabbitEvent || catalog.HiddenTicket is not { } hiddenTicket)
+            throw new InvalidDataException("Card lottery rules are incompatible with the 2023 event");
         if (!before.Current(account))
             throw new LocalEntryLeaseException();
         LocalAssetsRules.Validate(before, account);
@@ -273,7 +282,7 @@ public static class Client110CardLotteryRules
                     if (state.Mission1Points >= specialMission.TargetPoint)
                         throw new InvalidDataException("Hidden card lottery special reward has already been achieved");
 
-                    var source = FindTicketSource(before, catalog.HiddenTicket, nowSeconds);
+                    var source = FindTicketSource(before, hiddenTicket, nowSeconds);
                     debits = [new LocalAssetDebit(source.InstanceId, 1, source)];
 
                     bool hitSpecial = Pick(Client110CardLotteryCatalog.ProbabilityDenominator) < (uint)catalog.HiddenGameProb;

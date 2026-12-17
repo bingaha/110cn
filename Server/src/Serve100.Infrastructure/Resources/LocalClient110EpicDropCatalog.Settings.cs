@@ -11,11 +11,18 @@ public sealed partial class LocalClient110EpicDropCatalog
 
     public decimal EquipmentRate => _settings.Rate("equipment") / (decimal)ProbabilityDenominator;
 
-    internal static LocalArbitratorGaugeRules.Thresholds ReadPillarThresholds(PvfResourceProvider resources)
-        => DropSettings.Parse(resources.ReadText(RulesPath, 128 * 1024)).Pillar;
+    // Optional server-specific additions. Only absence selects the base PVF tables.
+    internal static string? ReadOverrides(PvfResourceProvider resources)
+    {
+        try { return resources.ReadText(RulesPath,128 * 1024); }
+        catch (FileNotFoundException ex) when (ex.FileName == RulesPath) { return null; }
+    }
+
+    internal static LocalArbitratorGaugeRules.Thresholds? ReadPillarThresholds(PvfResourceProvider resources)
+        => ReadOverrides(resources) is { } text ? DropSettings.Parse(text).Pillar : null;
 
     internal static ImmutableDictionary<uint,uint> ReadGold(PvfResourceProvider resources)
-        => ParseGold(resources.ReadText(RulesPath,128 * 1024));
+        => ReadOverrides(resources) is { } text ? ParseGold(text) : ImmutableDictionary<uint,uint>.Empty;
 
     public static ImmutableDictionary<uint,uint> ParseGold(string source)
     {

@@ -220,7 +220,7 @@ public sealed class LocalDungeonPaidCardRewardCatalog : ILocalDungeonPaidCardRew
         uint roll=checked((uint)random.Next(1000000));int rarity=0;
         int? multiplier=character is not null&&luck is not null?luck.LookupMultiplier(character.Gameplay.Progression.LuckPoints):null;
         while(rarity<snapshot.Rarity.Length&&roll>=(itemType==2&&multiplier is int value
-            ?LocalDungeonLuckRules.Threshold(snapshot.Rarity,0,rarity,value):snapshot.Rarity[rarity]))rarity++;
+            ?LocalDungeonLuckRules.Threshold(snapshot.Rarity,0,rarity,value,snapshot.Rarity.Length):snapshot.Rarity[rarity]))rarity++;
         if(rarity>=snapshot.Rarity.Length)return Unavailable("paid-card-empty-rarity-pool");
         var pool=TypePools(snapshot,itemType)[(run.RewardLevel,rarity)];
         if(pool.IsEmpty)return Unavailable("paid-card-empty-rarity-pool");
@@ -287,8 +287,12 @@ public sealed class LocalDungeonPaidCardRewardCatalog : ILocalDungeonPaidCardRew
             if(!gold.ContainsKey((byte)level)||!costs.ContainsKey((byte)level)||!windows.ContainsKey((byte)level))
                 throw new InvalidDataException("Paid card PVF level tables are incomplete");
         var rarity=LocalGameplayResourceText.Integers(LocalGameplayResourceText.Section(clear,"basis of rarity dicision"));
-        if(rarity.Length!=8||rarity.Any(value=>value is <0 or >1000004)||!rarity.SequenceEqual(rarity.Order())||rarity[^1]<1000000)
-            throw new InvalidDataException("Paid card rarity requires eight ordered cumulative thresholds");
+        int rarityColumns=rarity.Length switch
+        {
+            8=>8,9=>9,_=>throw new InvalidDataException("Paid card rarity requires eight or nine cumulative thresholds")
+        };
+        if(rarity.Any(value=>value<0||value>1_000_000+rarityColumns-4)||!rarity.SequenceEqual(rarity.Order())||rarity[^1]<1000000)
+            throw new InvalidDataException("Paid card rarity requires ordered cumulative thresholds");
         string[] create=Tokens(clear,"gold card create rate");
         if(create.Length!=1||!decimal.TryParse(create[0],NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out decimal createRate)
             ||createRate is <0 or >1||createRate*10000!=decimal.Truncate(createRate*10000))
@@ -312,7 +316,7 @@ public sealed class LocalDungeonPaidCardRewardCatalog : ILocalDungeonPaidCardRew
             throw new InvalidDataException("Paid card compatibility candidate identities or count are invalid");
         int maxEquipLevel=isClient110?110:102;
         foreach(var row in rows)
-            if(row.Id is 0 or uint.MaxValue||row.Grade is <1 or >255||row.MinimumLevel is <1 or >255||row.Rarity is <0 or >7
+            if(row.Id is 0 or uint.MaxValue||row.Grade is <1 or >255||row.MinimumLevel is <1 or >255||row.Rarity<0||row.Rarity>=rarityColumns
                 ||row.Equipment&&(row.Grade>maxEquipLevel||row.MinimumLevel>maxEquipLevel||row.Recipe)
                 ||row.Creature&&(!row.Equipment||row.Template is not null)
                 ||row.Artifact is {} artifact&&(!row.Creature||!LocalSpecialAssetsRules.ValidTemplate(artifact)
@@ -328,7 +332,7 @@ public sealed class LocalDungeonPaidCardRewardCatalog : ILocalDungeonPaidCardRew
         for(int level=1;level<=maximum;level++)
         {
             var window=windows[(byte)level];
-            for(int r=0;r<8;r++)
+            for(int r=0;r<rarityColumns;r++)
             {
                 var pool=rows.Where(row=>row.CreationWeight>0&&row.Rarity==r&&row.Grade>=Math.Max(1,level-window.Down)
                     &&row.Grade<Math.Min(201,level+window.Up)).ToImmutableArray();

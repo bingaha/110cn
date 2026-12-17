@@ -24,6 +24,8 @@ public static class Client110ChnWeeklyMissionCatalog
         var parsed = Parse(text);
         if (!parsed.IsEnabled)
             return parsed;
+        if (pvf.BudgetPolicy.IsClient110)
+            parsed = BindDungeonIndex(parsed, pvf.ReadIndex("dungeon", pvf.BudgetPolicy.MaxListBytes));
 
         // 预加载全部任务奖励礼盒模板
         var rewardIds = new HashSet<uint>();
@@ -45,6 +47,19 @@ public static class Client110ChnWeeklyMissionCatalog
         }
 
         return parsed with { RewardTemplates = templateMap.ToImmutable() };
+    }
+
+    internal static Client110ChnWeeklyMissionCatalogData BindDungeonIndex(
+        Client110ChnWeeklyMissionCatalogData catalog, ResourceIndex dungeons)
+    {
+        var removed = LocalDungeonCatalog.RetiredDungeonIds(dungeons);
+        if (removed.IsEmpty) return catalog;
+        return catalog with
+        {
+            RetiredDungeonIds = removed,
+            DungeonTypesById = catalog.DungeonTypesById.RemoveRange(removed),
+            ProperDungeonIds = catalog.ProperDungeonIds.Except(removed)
+        };
     }
 
     public static Client110ChnWeeklyMissionCatalogData Parse(string text)

@@ -38,7 +38,7 @@ internal sealed class LocalDungeonPaidCardGroupSource
         _luck=(luck??[]).ToImmutableDictionary(row=>row.Item);
         if(_templates.Values.Any(t=>t.Kind!=LocalItemKind.Stackable&&!_luck.ContainsKey(t.TemplateId))
             ||_luck.Any(pair=>!_templates.TryGetValue(pair.Key,out var item)||item.Kind==LocalItemKind.Stackable
-                ||pair.Value.Grade is <1 or >255||pair.Value.Rarity is <0 or >7))
+                ||pair.Value.Grade is <1 or >255||pair.Value.Rarity is <0 or >8))
             throw new InvalidDataException("Paid group equipment lost its grade/rarity qualification");
         string identity="NormalPaidGroup/v1;profile1-event-reference;fourth-column-group-reference;normal-default-type0-only;weighted-rows;retain-unavailable-no-reroll;static-intact-acquisition\n"
             +clearHash+"\n"+JsonSerializer.Serialize(_groups.OrderBy(pair=>pair.Key))+"\n"+JsonSerializer.Serialize(rows.OrderBy(row=>row.Id))

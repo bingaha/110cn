@@ -12,6 +12,30 @@ internal static class FarmingChallengeFameTests
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
         yield return ("Legacy challenge compatibility counts the saved upgrade level once and never the red stat amount",LegacyValue);
+        yield return ("Only indexed 110 farming challenges are prepared and ordinary entries remain required",IndexedChallenges);
+    }
+    private static Task IndexedChallenges()
+    {
+        var ordinary=LocalFarmingDungeonRules.OrdinaryIds;
+        var challenges=LocalFarmingDungeonRules.ChallengeIds;
+        var rows=ordinary.AddRange(challenges).ToDictionary(id=>(long)id,id=>$"dungeon/{id}.dgn");
+        var index=new ResourceIndex("list/dungeon.lst",rows);
+        uint[] Selected()=>LocalDungeonCatalog.FarmingEntries(index,LocalDungeonCatalog.RetiredDungeonIds(index))
+            .Select(row=>row.Id).ToArray();
+        Check.True(Selected().SequenceEqual(ordinary.AddRange(challenges)));
+        rows.Remove(100000214);
+        Check.True(Selected().SequenceEqual(ordinary.AddRange(challenges.Remove(100000214))));
+        foreach(uint id in challenges)rows.Remove(id);
+        Check.True(Selected().SequenceEqual(ordinary));
+        Check.Throws<InvalidDataException>(()=>LocalDungeonCatalog.FarmingEntries(index,ImmutableHashSet<uint>.Empty).ToArray());
+        Check.True(LocalStormLaneRules.AllIds.All(LocalDungeonCatalog.RetiredDungeonIds(index).Contains));
+        rows.Add(LocalStormLaneRules.NormalIds[0],"storm.dgn");
+        Check.Throws<InvalidDataException>(()=>LocalDungeonCatalog.RetiredDungeonIds(index));
+        foreach(uint id in LocalStormLaneRules.AllIds)rows[id]=$"storm/{id}.dgn";
+        Check.True(LocalDungeonCatalog.RetiredDungeonIds(index).SetEquals(challenges));
+        rows.Remove(100000002);
+        Check.Throws<InvalidDataException>(()=>Selected());
+        return Task.CompletedTask;
     }
     public static IEnumerable<(string,Func<Task>)> FullCases()
     {

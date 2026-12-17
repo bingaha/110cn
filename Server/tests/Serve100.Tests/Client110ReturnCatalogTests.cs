@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Text.Json;
 using Serve100.Game;
+using Serve100.Host;
 using Serve100.Infrastructure.Resources;
 
 namespace Serve100.Tests;
@@ -10,6 +11,7 @@ internal static class Client110ReturnCatalogTests
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
         yield return ("110CN return catalog separates overlapping ids and multiple dungeon conditions", Catalog);
+        yield return ("110CN return parses six milestones without exposing legacy account claims", SixMilestones);
         yield return ("110CN return rune completion requires three matching sockets and current owner", RuneProof);
         yield return ("110CN return mission activity counts only new validated dungeon receipts", Activity);
         yield return ("110CN return skill and equipment activity distinguish spending and discard", InventoryActivity);
@@ -34,6 +36,9 @@ internal static class Client110ReturnCatalogTests
         Check.Equal("rune wear", newbie.Missions[200].Type);
         Check.Equal(3u, returning.Missions[200].Rewards.Single().Count);
         Check.True(returning.Missions[1].Daily && newbie.Missions[2].Daily);
+        Check.True(Client110ReturnSupport.FromCatalog(returning).Catalog == returning);
+        Check.Throws<InvalidDataException>(() => Client110ReturnResourceCatalog.Parse(
+            source.Replace("[return daily mission list]", "[missing daily mission list]"), Resolve));
         Check.Equal(3u, returning.Accumulated[30].Single().Count);
         Check.Equal(returning.ResourceHash, newbie.ResourceHash);
         Check.Throws<InvalidDataException>(() => Client110ReturnResourceCatalog.Parse(source.Replace("11 12", "-1"), Resolve));
@@ -42,6 +47,37 @@ internal static class Client110ReturnCatalogTests
         var currency = Client110ReturnResourceCatalog.Parse(source.Replace("9 3", "490011648 500"), Resolve);
         Check.Equal(500u, currency.Missions[200].GuildCoins);
         Check.True(currency.Missions[200].Rewards.IsEmpty);
+        return Task.CompletedTask;
+    }
+
+    private static Task SixMilestones()
+    {
+        string Mission(int id) => $"[mission]\n[id]\n{id}\n[level]\n1\n[type]\n`equipment disjoint`\n[count]\n1\n[reward]\n9 3\n[/mission]\n";
+        string source = "[benefit period]\n2419200\n[welcome reward]\n7 1 8 2\n" +
+            "[return mission clear reward]\n3 9 1 6 9 2 10 9 3 15 9 4 20 9 5 23 9 6\n[/return mission clear reward]\n" +
+            "[return mission list]\n" + string.Concat(Enumerable.Range(301, 24).Where(id => id != 321).Select(Mission)) +
+            "[/return mission list]\n";
+        LocalItemTemplate Resolve(uint id) => new(id, LocalItemKind.Stackable, 65, 120, ushort.MaxValue, 1000, 0, 1, ushort.MaxValue, new string('A', 64));
+        var catalog = Client110ReturnResourceCatalog.Parse(source, Resolve);
+        Check.Equal(Client110ReturnLayout.SixMilestonesWithoutDaily, catalog.Layout);
+        Check.Equal(23, catalog.Missions.Count);
+        Check.True(!catalog.Missions.ContainsKey(321) && catalog.Missions.Values.All(m => !m.Daily));
+        Check.True(catalog.Accumulated.Keys.Order().SequenceEqual([3, 6, 10, 15, 20, 23]));
+        Check.Equal(6u, catalog.Accumulated[23].Single().Count);
+        Check.True(Client110ReturnSupport.FromCatalog(catalog) is { Catalog: null, DisabledReason: "SixMilestonesWithoutDaily" });
+        var (account, before) = State();
+        var character = account.Selected! with { Gameplay = account.Selected!.Gameplay with
+            { Progression = LocalProgressionState.Empty with { Hp = 100 } } };
+        account = account with { Selected = character, Characters = [character] };
+        var state = new Client110ReturnState(10, 100) { Progress = catalog.Missions.Keys.ToImmutableDictionary(id => id, _ => 1) };
+        Check.True(Client110ReturnRules.CanInteract(account, new(true, 0, null)));
+        Check.Throws<InvalidDataException>(() => Client110ReturnRules.Plan(account, before, state,
+            new(1, Client110ReturnOperation.ClaimAccumulated, 0), new(true, 0, null), catalog, 20, 1));
+        Check.Throws<InvalidDataException>(() => Client110ReturnResourceCatalog.Parse(source, Resolve, newbie: true));
+        Check.Throws<InvalidDataException>(() => Client110ReturnResourceCatalog.Parse(source.Replace("23 9 6", "20 9 6"), Resolve));
+        Check.Throws<InvalidDataException>(() => Client110ReturnResourceCatalog.Parse(source.Replace("23 9 6", ""), Resolve));
+        Check.Throws<InvalidDataException>(() => Client110ReturnResourceCatalog.Parse(source.Replace(Mission(324), ""), Resolve));
+        Check.Throws<InvalidDataException>(() => Client110ReturnResourceCatalog.Parse(source + "[return daily mission list]\n", Resolve));
         return Task.CompletedTask;
     }
 

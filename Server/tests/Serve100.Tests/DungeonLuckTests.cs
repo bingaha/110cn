@@ -12,6 +12,7 @@ internal static class DungeonLuckTests
     public static IEnumerable<(string,Func<Task>)> Cases()
     {
         yield return ("Ordinary luck arithmetic preserves wide rarity thresholds actual fatigue and old JSON",Rules);
+        yield return ("Ordinary luck threshold supports nine rarity columns while preserving eight-column compatibility",RarityColumns);
         yield return ("Ordinary luck clock commits only selected online minutes and fences replay rollback and reconnect",ClockTransaction);
         yield return ("Ordinary luck debit shares monster death commit rollback frozen replay and durable reload",DeathTransaction);
         yield return ("Ordinary luck unknown timer COMMIT retires the owner and restores the single persisted increment",UnknownClockCommit);
@@ -56,6 +57,22 @@ internal static class DungeonLuckTests
         Check.Equal(0,JsonSerializer.Deserialize<LocalProgressionState>(old)!.LuckPoints);
         Check.Throws<InvalidDataException>(()=>LocalDungeonLuckRules.Validate(before with {LuckPoints=-1}));
         Check.Throws<InvalidDataException>(()=>LocalDungeonLuckRules.Validate(before with {LuckPlayMinutes=-1}));
+        return Task.CompletedTask;
+    }
+    private static Task RarityColumns()
+    {
+        ImmutableArray<uint> table=[
+            500000,900000,1000000,1000000,1000001,1000002,1000003,1000004,1000005,
+            100000,200000,300000,400000,500000,600000,700000,800000,1000000];
+        Check.Equal(1000005L,LocalDungeonLuckRules.Threshold(table,0,8,3000,9));
+        Check.Equal(1000000L,LocalDungeonLuckRules.Threshold(table,1,8,3000,9));
+        Check.Equal(85000L,LocalDungeonLuckRules.Threshold(table,1,0,3000,9));
+        Check.Equal(170000L,LocalDungeonLuckRules.Threshold(table,1,1,3000,9));
+        Check.Equal(1000004L,LocalDungeonLuckRules.Threshold(table[..8],0,7,3000));
+        Check.Throws<InvalidDataException>(()=>LocalDungeonLuckRules.Threshold(table,0,9,3000,9));
+        Check.Throws<InvalidDataException>(()=>LocalDungeonLuckRules.Threshold(table,2,0,3000,9));
+        Check.Throws<InvalidDataException>(()=>LocalDungeonLuckRules.Threshold(table,0,0,3000,0));
+        Check.Throws<InvalidDataException>(()=>LocalDungeonLuckRules.Threshold(table[..8],0,8,3000));
         return Task.CompletedTask;
     }
     private sealed class Fixture

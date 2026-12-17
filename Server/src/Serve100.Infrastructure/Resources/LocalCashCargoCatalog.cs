@@ -56,7 +56,7 @@ public static class LocalCashCargoCatalog
                 || Enumerable.Range(0,couponRows.Length/3).Any(i=>couponRows[i*3+2]==commodity))
                 throw new InvalidDataException("Cash cargo service has unsupported identity price currency quantity flags or supplemental policy");
             if(!definitions.TryGetValue(template,out string? definition))throw new InvalidDataException("Cash cargo display template is absent");
-            RequireTemplate(definition);
+            RequireTemplate(definition,includeExtendedStages);
             result.Add(extended
                 ?new(commodity,template,1,price){TargetExtendedPersonalCargoCapacity=stage.Capacity}
                 :new(commodity,template,1,price){TargetPersonalCargoCapacity=stage.Capacity});
@@ -64,7 +64,7 @@ public static class LocalCashCargoCatalog
         return result.ToImmutable();
     }
 
-    private static void RequireTemplate(string definition)
+    private static void RequireTemplate(string definition,bool client110)
     {
         var script=new GiftResourceScript(definition);
         if(script.Section("stackable type")!="`[etc]` 0" || script.Section("attach type")!="`[trade]`"
@@ -72,7 +72,9 @@ public static class LocalCashCargoCatalog
             || script.Section("impossible contents")!="`gift`" || script.Section("grade")!="1" || script.Section("rarity")!="2")
             throw new InvalidDataException("Cash cargo display template eligibility is unsupported");
         string[] allowed=["name","explain","grade","rarity","usable job","attach type","minimum level","icon","stackable type","move wav","impossible contents"];
-        if(script.Fields.Any(field=>!field.Name.StartsWith('/') && !allowed.Contains(field.Name,StringComparer.Ordinal)))
+        bool displayInfo=client110 && script.Section("cerashop detail info template")=="6";
+        if(script.Fields.Any(field=>!field.Name.StartsWith('/') && !allowed.Contains(field.Name,StringComparer.Ordinal)
+            && !(displayInfo && field.Name=="cerashop detail info template")))
             throw new InvalidDataException("Cash cargo display template has unsupported additional metadata");
     }
 

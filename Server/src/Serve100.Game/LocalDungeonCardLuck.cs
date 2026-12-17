@@ -37,7 +37,7 @@ public static class LocalDungeonCardLuckRules
         LocalDungeonPaidCardItemReward[] equipment=items.IsDefaultOrEmpty?[]:items.Where(row=>row.Template.Kind is LocalItemKind.Weapon or LocalItemKind.Equipment).ToArray();
         if(snapshot.Items.Length!=equipment.Length)throw new InvalidDataException("Card luck lost its equipment identities");
         for(int i=0;i<equipment.Length;i++)
-            if(snapshot.Items[i] is not {} row||row.Item!=equipment[i].Template.TemplateId||row.Grade is <1 or >255||row.Rarity is <0 or >7)
+            if(snapshot.Items[i] is not {} row||row.Item!=equipment[i].Template.TemplateId||row.Grade is <1 or >255||row.Rarity is <0 or >8)
                 throw new InvalidDataException("Card luck metadata differs from its frozen equipment");
     }
     public static (LocalCharacter Character,LocalDungeonCardLuckClaim? Proof) Claim(LocalCharacter character,
@@ -64,7 +64,7 @@ public static class LocalDungeonCardLuckRules
         if(snapshot is null)
         {if(proof is not null)throw new InvalidDataException("Historical card acquired an unqualified luck debit");return;}
         if(snapshot.Version!=Version||!Hash(snapshot.Hash)||snapshot.Items.IsDefault||snapshot.Items.Length>126
-            ||snapshot.Items.Any(row=>row is null||row.Item==0||row.Grade is <1 or >255||row.Rarity is <0 or >7))
+            ||snapshot.Items.Any(row=>row is null||row.Item==0||row.Grade is <1 or >255||row.Rarity is <0 or >8))
             throw new InvalidDataException("Card claim has malformed luck qualification");
         if(proof is null||proof.Version!=Version||proof.Hash!=snapshot.Hash||proof.CharacterLevel==0
             ||proof.Before is <0 or >100000||proof.After is <0 or >100000||proof.Debits.IsDefault)

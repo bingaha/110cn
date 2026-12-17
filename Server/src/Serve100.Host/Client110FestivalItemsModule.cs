@@ -118,7 +118,8 @@ public static partial class Client110FestivalItemsModule
             [Client110FestivalItemsPackets.BlackSelectionTransferOpcode] = new BlackSelection110Handler(Client110FestivalItemsPackets.BlackSelectionTransferOpcode, prepareCraft),
             [Client110FestivalItemsPackets.EventRewardOpcode] = new EventReward680Handler(attendanceCatalog, growthSupportCatalog, nightmareCloisterCatalog, chnWeeklyMissionCatalog, catalog, battlePass, clock),
             [Client110FestivalItemsPackets.EpicTheoryOpcode] = new EpicTheory1873Handler(clock),
-            [Client110FestivalItemsPackets.CardLotteryOpcode] = Client110CardLotteryModule.CommandHandler(),
+            [Client110FestivalItemsPackets.CardLotteryOpcode] = Client110CardLotteryModule.CommandHandler(
+                catalog.GetActiveEventIds().Contains(Client110FestivalItemsPackets.CardLotteryEventId)),
             [Client110FestivalItemsPackets.ExchangePaymentItemOpcode] = Client110ExchangePaymentItemModule.CommandHandler()
         };
     }

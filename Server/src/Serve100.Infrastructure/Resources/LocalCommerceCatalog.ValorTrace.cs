@@ -51,7 +51,7 @@ public sealed partial class LocalCommerceCatalog
             if (offer.Equipment || offer.UnitPrice != 0 || purchase.Payments.Length != 1
                 || purchase.Payments[0] is not {Count:1, Template.WeeklyDeletionDay:4}
                 || purchase.Payments[0].Template.TemplateId != trace || purchase.Limit is not null
-                || purchase.RefundProduct != 0 || gold == 0 || !goldPrices.TryAdd(trace,gold))
+                || purchase.RefundProduct != 0 || !goldPrices.TryAdd(trace,gold))
                 throw new InvalidDataException("Invalid 110CN valor trace medal payment");
             _valorTraceMedals.Add(medal, offer with
             {
@@ -80,8 +80,18 @@ public sealed partial class LocalCommerceCatalog
         var script = TownResourcePathResolver.ResolveText(path,_resources.OptionalText,out var resolved)
             ?? throw new InvalidDataException("110CN valor trace shop resource is absent");
         uint owner = Number(CommerceResourceTexts.Section(script,"npc").Trim(),"npc");
-        if (!merchantIds.Contains(owner) || _resources.TryResolve("npc",owner) is null)
-            throw new InvalidDataException("110CN valor trace shop owner is absent from its trader");
+        bool indexed = script.Contains("[sell item list]", StringComparison.Ordinal);
+        if (_resources.TryResolve("npc",owner) is not { } ownerPath)
+            throw new InvalidDataException("110CN valor trace shop owner is absent");
+        if (!merchantIds.Contains(owner))
+        {
+            // Forest uses a separate display NPC. Only a matching reverse reference
+            // can establish ownership. This does not add the display NPC as a trader.
+            if (!indexed || !Regex.IsMatch(CommerceResourceTexts.Block(_resources.Text(ownerPath),"role"),
+                    $@"`\[item shop\]`\s+{shop}\b"))
+                throw new InvalidDataException("110CN valor trace shop owner is absent from its trader");
+        }
+        var indexedProducts = indexed ? ParseIndexedValorProducts(script) : null;
 
         if (!_townShops.TryGetValue((owner,shop),out var placements))
             _townShops.Add((owner,shop),placements = []);
@@ -90,7 +100,7 @@ public sealed partial class LocalCommerceCatalog
         var prepared = new Dictionary<uint,LocalNpcOffer?>();
         for (byte job = 0; job <= _resources.BudgetPolicy.MaxJobId; job++)
         {
-            var products = LocalPvfNpcShopCatalog.ParseProducts(script,job,isClient110:true);
+            var products = indexedProducts ?? LocalPvfNpcShopCatalog.ParseProducts(script,job,isClient110:true);
             foreach (long id in products)
             {
                 uint item = (uint)id;
@@ -120,6 +130,50 @@ public sealed partial class LocalCommerceCatalog
                 if (offer is not null) _npc[(owner,shop,job,item)] = offer;
             }
         }
+    }
+
+    // Only the limit-trading catalogue supports this layout. Slot numbers are
+    // display positions. Every product still needs its own verified payment.
+    internal static HashSet<long> ParseIndexedValorProducts(string script)
+    {
+        var fields = new GiftResourceScript(script).Fields;
+        int cursor = 0;
+        bool At(string name) => cursor < fields.Count && fields[cursor].Name == name;
+        string Take(string name)
+        {
+            if (!At(name)) throw new InvalidDataException($"Expected valor shop [{name}]");
+            return fields[cursor++].Value;
+        }
+        void Marker(string name)
+        {
+            if (Take(name).Length != 0) throw new InvalidDataException($"Unexpected valor shop [{name}] data");
+        }
+        _ = Number(Take("NPC"), "NPC");
+        if (Take("type") != "`[etc shop]`") throw new InvalidDataException("Invalid valor shop type");
+        Marker("sell info");
+        var slots = new HashSet<uint>();
+        var products = new HashSet<long>();
+        do
+        {
+            if (!Regex.IsMatch(Take("tab"), @"^`[^`]+`$")) throw new InvalidDataException("Invalid valor shop tab");
+            Marker("sell item list");
+            do
+            {
+                if (!uint.TryParse(Take("item"), System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out uint slot) || !slots.Add(slot))
+                    throw new InvalidDataException("Invalid or duplicate valor shop slot");
+                uint product = Number(Take("index"), "index");
+                if (product == 0 || !products.Add(product)) throw new InvalidDataException("Invalid or duplicate valor product");
+                Marker("/item");
+            } while (At("item"));
+            Marker("/sell item list");
+            Marker("/tab");
+        } while (At("tab"));
+        Marker("/sell info");
+        // Keep the server's visible trader check even for remote client displays.
+        if (At("ignore verification of the area")) Marker("ignore verification of the area");
+        if (cursor != fields.Count) throw new InvalidDataException("Unsupported valor shop rules");
+        return products;
     }
 
     private static LocalNpcPurchaseLimit? ApplyValorTraceWeek(LocalNpcPurchaseLimit? limit)

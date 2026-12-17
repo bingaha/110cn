@@ -98,6 +98,8 @@ public static class Client110ReturnRules
         Client110ReturnState? previous, Client110ReturnCommand request, SessionSnapshot context,
         Client110ReturnCatalog catalog, long now, uint qualitySeed, int achievementPoints = 0)
     {
+        if (catalog.Layout != Client110ReturnLayout.DailyAndThreeMilestones)
+            throw new InvalidDataException("Return campaign does not support legacy claims");
         if (!before.Current(account))
             throw new LocalEntryLeaseException();
         LocalAssetsRules.Validate(before, account);

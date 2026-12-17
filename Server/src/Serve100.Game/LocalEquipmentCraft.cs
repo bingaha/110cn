@@ -178,7 +178,7 @@ public static partial class LocalEquipmentCraftRules
     internal static bool Ordinary(LocalItemAsset row,bool allowMythology,bool allowUnpurified=false)
     {
         bool unpurified=allowUnpurified && (row.Attributes.AmplificationType is 0x80 or (>=0x81 and <=0x84));
-        if(row.Template.Kind==LocalItemKind.Stackable || row.Raw119.Length!=119 || row.Detail.IsDefault || row.Attributes.MagicSeal is not null
+        if(row.Template.AmalgamationStone || row.Template.Kind==LocalItemKind.Stackable || row.Raw119.Length!=119 || row.Detail.IsDefault || row.Attributes.MagicSeal is not null
             || row.Attributes.Locked || LocalFixedExpirationPolicy.EffectiveExpiry(row) is not null
             || !unpurified && row.Attributes.AmplificationType>4
             || row.Attributes.AmplificationType==0 && row.Attributes.AmplificationValue!=0

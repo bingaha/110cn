@@ -27,6 +27,7 @@ internal static class LocalDungeonCardRewardCatalogTests
         yield return("Card gold independent gold rounding and SHA variance vectors remain stable on retry",StablePlan);
         yield return("Card gold rejects incomplete runs missing weights unsupported levels and wallet overflow",RejectedPlans);
         yield return("Card gold rule identity binds raw resources all rows and declared normal policy",Identity);
+        yield return("Native free-card resources select rarity eight only with nine-column thresholds",NativeRarityColumns);
     }
     private static LocalDungeonCardRewardCatalog Catalog(string common=Common,string clear=Clear)
         =>LocalDungeonCardRewardCatalog.Parse(common,clear,CommonHash,ClearHash);
@@ -35,7 +36,8 @@ internal static class LocalDungeonCardRewardCatalogTests
         var room=new LocalDungeonRoom(0,0,100,[new(1,5,3)]);
         var definition=new LocalDungeonDefinition(3,1,0,0,0,room){Rooms=[room],ResourceHash=CommonHash};
         return new(Guid.NewGuid(),1,1,LocalDungeonPhase.Ready,2,[3],definition,seed)
-            {RunId=RunId,RewardLevel=level,DungeonCleared=true};
+            {RunId=RunId,RewardLevel=level,DungeonCleared=true,
+                Visited=System.Collections.Immutable.ImmutableHashSet.Create((room.X,room.Y))};
     }
     private static Task Malformed()
     {
@@ -87,6 +89,63 @@ internal static class LocalDungeonCardRewardCatalogTests
         foreach(string bad in new[]{"",CommonHash[..63],new string('G',64)})
             Check.Throws<InvalidDataException>(()=>LocalDungeonCardRewardCatalog.Parse(Common,Clear,bad,ClearHash));
         Check.Equal((uint)17,catalog.Plan(Run(1),10).Gold);
+        return Task.CompletedTask;
+    }
+    private static Task NativeRarityColumns()
+    {
+        const string clear="""
+            [dungeon difficulty gold drop bonusrate]
+            1.02 1.3 1.4 1.6 2
+            [dungeon difficulty drop bonusrate]
+            1 1 1 1 1
+            [drop item type prob]
+            0 10000 0 0
+            [drop prob count]
+            1
+            [drop prob]
+            `default` 1 5 10000 0
+            [basis of rarity dicision]
+            0 0 0 0 0 0 0 0 1000005
+            [item drop ref table]
+            1 10 10
+            """;
+        const string equipment="""
+            [grade]
+            5
+            [rarity]
+            8
+            [creation rate]
+            1
+            [minimum level]
+            1
+            [equipment type]
+            `[weapon]` 18
+            [attach type]
+            `[free]`
+            [usable job]
+            `[all]`
+            [durability]
+            45
+            """;
+        var rare8=LocalDungeonDropCatalog.ParseEquipment(10,equipment,CommonHash);
+        var catalog=LocalDungeonCardRewardCatalog.ParseNative(Common,clear,CommonHash,ClearHash,[rare8]);
+        var plan=catalog.Plan(Run(1),12);
+        Check.Equal(1,plan.Items.Length);
+        Check.Equal(10U,plan.Items[0].Template.TemplateId);
+        Check.True(catalog.Hash!=LocalDungeonCardRewardCatalog.ParseNative(Common,
+            clear.Replace("1000005","1000004",StringComparison.Ordinal),CommonHash,ClearHash,[rare8]).Hash);
+        string legacy=clear.Replace("0 0 0 0 0 0 0 0 1000005","0 0 0 0 0 0 0 1000004",StringComparison.Ordinal);
+        var legacyCatalog=LocalDungeonCardRewardCatalog.ParseNative(Common,legacy,CommonHash,ClearHash,
+            [rare8 with {Rarity=7}]);
+        Check.Equal(10U,legacyCatalog.Plan(Run(1),12).Items.Single().Template.TemplateId);
+        var hidden=LocalDungeonCardRewardCatalog.ParseNative(Common,legacy,CommonHash,ClearHash,[rare8]);
+        Check.True(hidden.Plan(Run(1),12).Items.IsDefaultOrEmpty);
+        Check.Throws<InvalidDataException>(()=>LocalDungeonCardRewardCatalog.ParseNative(Common,
+            clear.Replace("0 0 0 0 0 0 0 0 1000005","0 0 0 0 0 0 0 0 0 1000005",StringComparison.Ordinal),
+            CommonHash,ClearHash,[rare8]));
+        Check.Throws<InvalidDataException>(()=>LocalDungeonCardRewardCatalog.ParseNative(Common,
+            clear.Replace("1000005","1000006",StringComparison.Ordinal),
+            CommonHash,ClearHash,[rare8]));
         return Task.CompletedTask;
     }
 

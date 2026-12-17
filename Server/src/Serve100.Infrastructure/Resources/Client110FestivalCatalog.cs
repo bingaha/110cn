@@ -114,6 +114,11 @@ public sealed class Client110FestivalCatalog
 
     public ImmutableArray<ushort> GetActiveEventIds() => _activeEventIds;
 
+    public Client110FestivalCatalog WithoutEvent(ushort id)
+        => !_activeEventIds.Contains(id) ? this : new(SchemaVersion, Profile, Description,
+            EnabledEvents.Where(entry => entry.EventId != id).ToImmutableArray(),
+            SpringPackages, CollectBoxIds, LocalTestCommandsEnabled);
+
     public bool IsSpringPackageAllowed(uint templateId) => _packagesById.ContainsKey(templateId);
 
     public bool TryGetSpringPackage(uint templateId, [NotNullWhen(true)] out Client110SpringPackageEntry? entry)

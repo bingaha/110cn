@@ -96,6 +96,7 @@ public sealed partial class LocalDungeonCatalog
     {
         // 解析 etc/hellparty.etc 中均衡仲裁者深渊柱所需怪物组（Phase1 领主 239..242 + Phase2 掉落天平假人 236）。
         var pillarRates = LocalClient110EpicDropCatalog.ReadPillarThresholds(resources);
+        bool hasForestRewards = Client110AdvancedBonuses.ReadOverrides(resources) is not null;
         var arbitratorHellGroups = ParseArbitratorHellGroups(monsters, scriptBudget);
         // 解析 etc/freepassitem.etc 中均衡仲裁者与风暴逆鳞（普通）的全量官方通行证与免疲劳/无限制标记。
         var abyssFreePasses = LoadClient110AbyssFreePasses(scriptBudget);
@@ -131,6 +132,9 @@ public sealed partial class LocalDungeonCatalog
             var gateBuilder = ImmutableDictionary.CreateBuilder<uint, LocalDungeonDefinition>();
             foreach (uint id in dungeonIds)
             {
+                // Without a validated settlement source, do not consume entry materials or weekly uses.
+                if (id == ArbitratorDungeonId && pillarRates is null || !hasForestRewards && UnknownForestRoutes.Contains(id))
+                    continue;
                 if (!parsedCache.TryGetValue(id, out var bound))
                 {
                     bound = TryParseAdvancedDungeon(id, dungeons, maps, monsters, objectTypes, scriptBudget, mazeIndex: 0, arbitratorHellGroups, abyssFreePasses);
@@ -157,7 +161,7 @@ public sealed partial class LocalDungeonCatalog
         var arbitratorBuilder = ImmutableArray.CreateBuilder<LocalDungeonDefinition>(4);
         if (parsedCache.TryGetValue(ArbitratorDungeonId, out var arbMaze0) && arbMaze0 is not null)
             arbitratorBuilder.Add(arbMaze0);
-        for (int maze = 1; maze < 4; maze++)
+        for (int maze = 1; pillarRates is not null && maze < 4; maze++)
         {
             var variant = TryParseAdvancedDungeon(ArbitratorDungeonId, dungeons, maps, monsters, objectTypes, scriptBudget, mazeIndex: maze, arbitratorHellGroups, abyssFreePasses);
             if (variant is not null)

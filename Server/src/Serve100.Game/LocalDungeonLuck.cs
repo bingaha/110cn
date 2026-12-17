@@ -45,11 +45,11 @@ public static class LocalDungeonLuckRules
         // sentinel back to 99999. Accrual alone preserves that sentinel.
         return checked((int)Math.Clamp(points-(long)points*percent/10000,0,99999));
     }
-    public static long Threshold(ImmutableArray<uint> table,int profile,int rarity,int multiplier)
+    public static long Threshold(ImmutableArray<uint> table,int profile,int rarity,int multiplier,int columns=8)
     {
-        if(profile<0||rarity is <0 or >7||table.Length<profile*8+8||multiplier<0)
+        if(columns<=0||profile<0||rarity<0||rarity>=columns||(long)(profile+1)*columns>table.Length||multiplier<0)
             throw new InvalidDataException("Incomplete luck rarity profile");
-        int offset=profile*8;
+        int offset=checked(profile*columns);
         long adjustment=-((long)table[offset+2]-table[offset+1])*multiplier/10000;
         long delta=rarity==1?adjustment:rarity==0&&table[offset+1]!=0
             ?table[offset]*adjustment/table[offset+1]:0;

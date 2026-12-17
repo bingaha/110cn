@@ -19,6 +19,10 @@ public sealed partial record LocalItemTemplate(uint TemplateId,LocalItemKind Kin
         init=>NativeStackLimit=value;
     }
 
+    // A fusion stone has an equipment inventory cell, but no wearable slot or durability.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AmalgamationStone { get; init; }
+
     // Existing first-wave Equipment rows used unverified internal slots. Never reinterpret them on load.
     private readonly bool _wornSlotIsNative;
     public bool WornSlotIsNative
@@ -221,7 +225,7 @@ public static class LocalItemRules
         for(int i=0;i<64;i++)if(!Uri.IsHexDigit(hash[i]))return false;
         return true;
     }
-    public static bool ValidTemplate(LocalItemTemplate t)=>LocalWeiyangAssetRules.IsWeiyang(t)?LocalWeiyangAssetRules.ValidTemplate(t):t.Weiyang is null&&t.TemplateId is >0 and <uint.MaxValue
+    public static bool ValidTemplate(LocalItemTemplate t)=>LocalWeiyangAssetRules.IsWeiyang(t)?!t.AmalgamationStone&&LocalWeiyangAssetRules.ValidTemplate(t):t.Weiyang is null&&t.TemplateId is >0 and <uint.MaxValue
         && Enum.IsDefined(t.Kind) && t.FirstBagSlot<=t.LastBagSlot && t.FirstBagSlot>=3 && (t.LastBagSlot<=344||LocalEmblemRules.IsEmblem(t))
         && t.StackLimit>0 && t.MinimumLevel>0 && (t.UsableJobs>0 || t.ArcherPermitted) && IsHexHash64(t.ResourceHash)
         && (!(t.CashPackage || t.CashPackageReward) || t.Kind==LocalItemKind.Stackable && t.ResourceExpiration is null or (>0 and <=int.MaxValue))
@@ -246,7 +250,10 @@ public static class LocalItemRules
         && (!t.GuardianGem || LocalMedalInventory.ValidGuardianGem(t))
         && (!t.PetConsumable || t.Kind==LocalItemKind.Stackable && !t.AccountCommonInventory && !t.FateCollection
             && t.FirstBagSlot==FirstPetConsumableSlot && t.LastBagSlot==LastPetConsumableSlot)
-        && (t.Kind==LocalItemKind.Stackable ? t.WornSlot==ushort.MaxValue && t.MaximumDurability==0
+        && (t.AmalgamationStone
+            ? t is {Kind:LocalItemKind.Equipment, WornSlotIsNative:false, WornSlot:ushort.MaxValue, FirstBagSlot:9, LastBagSlot:64,
+                MaximumDurability:0, StackLimit:1, MythologyHash:null, PvfGiftItem:false}
+            : t.Kind==LocalItemKind.Stackable ? t.WornSlot==ushort.MaxValue && t.MaximumDurability==0
             : t.StackLimit==1 && (t.MaximumDurability>0 || DurabilityFreeEquipment(t) || t.Kind==LocalItemKind.Weapon || t is {Kind:LocalItemKind.Equipment,WornSlotIsNative:true,WornSlot:32})
                 && t.WornSlot is >=12 and <=32);
     public static bool Position(LocalItemAsset item,LocalAssetsSnapshot assets)=>item.Template.AccountMaterialInventory

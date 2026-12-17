@@ -36,7 +36,9 @@ public sealed class Client110ClearRewardCatalog
             Register(content, -1, matches.Select(m => Entry(uint.Parse(m.Groups[2].Value),
                 uint.Parse(m.Groups[1].Value), int.Parse(m.Groups[3].Value), 0)));
 
-            var rows = LocalGameplayResourceText.Blocks(resources.Text($"contents/{path}.etc"), "reward data")
+            string script = resources.Text($"contents/{path}.etc");
+            var rows = (content == Client110ClearContent.Dusky ? DuskyRewards(script)
+                : LocalGameplayResourceText.Blocks(script, "reward data"))
                 .Select(b => b.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
                 .DistinctBy(parts => string.Join(" ", parts));
             foreach (var parts in rows)
@@ -90,6 +92,37 @@ public sealed class Client110ClearRewardCatalog
             }
             for (int i = 0; i < tiers; i++) Register(content, i, pools[i]);
         }
+    }
+
+    // The current four-tier settlement uses the three ordinary pools and the final
+    // liberation card. Intermediate bosses and enhanced operations have their own pools.
+    internal static IEnumerable<string> DuskyRewards(string script)
+    {
+        var tiers = new Dictionary<int,string[]>();
+        foreach (string operation in LocalGameplayResourceText.Blocks(script, "operation data set"))
+        {
+            int pool = int.Parse(LocalGameplayResourceText.Section(operation, "select pool"));
+            if (pool is 4 or 5 or 7 or 8) continue;
+            int tier = pool switch { 0 or 1 or 2 => pool + 1, 6 => 4,
+                _ => throw new InvalidDataException($"Unexpected Dusky operation pool {pool}") };
+            string reward = LocalGameplayResourceText.Blocks(operation, "reward data").Single();
+            var fields = reward.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length == 0 || fields.Length % 6 != 0 || !int.TryParse(fields[4], out int declared) || declared != tier)
+                throw new InvalidDataException($"Unexpected Dusky reward tier for pool {pool}");
+            if (tiers.TryAdd(tier,fields)) continue;
+            // Multiple cards for one tier may disagree on the gold-card marker only.
+            // The tier-only settlement may announce gold only when all cards agree.
+            var previous = tiers[tier];
+            if (previous.Length != fields.Length) throw new InvalidDataException("Conflicting Dusky reward counts");
+            for (int i = 0; i < fields.Length; i++)
+            {
+                if (previous[i] == fields[i]) continue;
+                if (i % 6 != 5 || previous[i] is not ("0" or "1") || fields[i] is not ("0" or "1"))
+                    throw new InvalidDataException($"Conflicting Dusky reward pool {pool}");
+                previous[i] = "0";
+            }
+        }
+        return tiers.Values.Select(fields => string.Join(" ",fields));
     }
 
     private static LocalGiftBoxRandomEntry Entry(uint id, uint weight, int count, int notice)

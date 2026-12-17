@@ -82,6 +82,7 @@ internal static partial class LocalDungeonPaidCardRewardCatalogTests
         yield return("Paid card deterministic weighted plan creates one complete ordinary item without blank bonus",StablePlan);
         yield return("Paid card unsupported empty and creation failures keep original weights and never charge or reroll",Unavailable);
         yield return("Paid card identity preserves all profiles special fields byte hashes and prepared run boundaries",Identity);
+        yield return("Paid card resources accept rarity eight only in their nine-column layout",NineColumnRarity);
     }
     private static LocalDungeonDefinition Definition(string hash=CommonHash)
     {
@@ -162,6 +163,30 @@ internal static partial class LocalDungeonPaidCardRewardCatalogTests
             run with {RewardLevel=0},run with {DungeonCleared=false},run with {Phase=LocalDungeonPhase.Loading}})
             Check.Throws<InvalidDataException>(()=>catalog.Plan(invalid,12));
         Check.Throws<InvalidDataException>(()=>catalog.Plan(run,0));Check.Throws<InvalidDataException>(()=>catalog.Price(101));
+        return Task.CompletedTask;
+    }
+    private static Task NineColumnRarity()
+    {
+        var definition=Definition();
+        var rare8=Candidate(10,Equipment.Replace("[rarity]\n0","[rarity]\n8",StringComparison.Ordinal));
+        string normal=Clear.Replace("`event` 1 200 9000 100","`event` 1 200 10000 0",StringComparison.Ordinal);
+        string nine=normal.Replace("1000000 1000000 1000000 1000000 1000001 1000002 1000003 1000004",
+            "0 0 0 0 0 0 0 0 1000005",StringComparison.Ordinal);
+        var catalog=Catalog(definition,[rare8],clear:nine);
+        Check.Equal(new LocalDungeonPaidCardPoolInfo(1,2,1,0),catalog.PoolInfo(22,8));
+        var plan=catalog.Plan(Run(definition),12);
+        Check.True(plan.UnavailableReason is null);
+        Check.Equal(10U,plan.Items.Single().Template.TemplateId);
+        string eight=normal.Replace("1000000 1000000 1000000 1000000 1000001 1000002 1000003 1000004",
+            "0 0 0 0 0 0 0 1000004",StringComparison.Ordinal);
+        var legacy=Catalog(definition,[rare8 with {Rarity=7}],clear:eight);
+        Check.Equal(new LocalDungeonPaidCardPoolInfo(1,2,1,0),legacy.PoolInfo(22,7));
+        Check.Equal(10U,legacy.Plan(Run(definition),12).Items.Single().Template.TemplateId);
+        Check.Throws<InvalidDataException>(()=>Catalog(definition,[rare8],clear:eight));
+        Check.Throws<InvalidDataException>(()=>Catalog(definition,[rare8],clear:
+            nine.Replace("0 0 0 0 0 0 0 0 1000005","0 0 0 0 0 0 0 0 0 1000005",StringComparison.Ordinal)));
+        Check.Throws<InvalidDataException>(()=>Catalog(definition,[rare8],clear:
+            nine.Replace("1000005","1000006",StringComparison.Ordinal)));
         return Task.CompletedTask;
     }
     private static void NoCharge(LocalDungeonPaidCardRewardPlan plan,string reason)

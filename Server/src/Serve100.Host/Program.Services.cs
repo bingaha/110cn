@@ -101,8 +101,12 @@ public static partial class Program
         builder.Services.AddSingleton(sp=>Client110AccountFlagResources.Read(sp.GetService<PvfResourceProvider>()));
         if (bridge110 && gameplay.LocalAccountEnabled)
         {
-            builder.Services.AddSingleton(_ => Client110FestivalCatalog.LoadFromDirectory(
-                Path.Combine(AppContext.BaseDirectory, "Data", "110CN")));
+            builder.Services.AddSingleton(sp =>
+            {
+                var festival = Client110FestivalCatalog.LoadFromDirectory(Path.Combine(AppContext.BaseDirectory, "Data", "110CN"));
+                return sp.GetRequiredService<Client110CardLotterySupport>().DisabledReason is null
+                    ? festival : festival.WithoutEvent(Client110FestivalItemsPackets.CardLotteryEventId);
+            });
             builder.Services.AddSingleton<IClient110DumplingHouseStore>(sp=>sp.GetRequiredService<MySqlStateStore>());
             builder.Services.AddSingleton<IClient110DumplingMissionStore>(sp=>sp.GetRequiredService<MySqlStateStore>());
             builder.Services.AddSingleton(sp=>Client110DumplingMissionSupport.Load(sp.GetRequiredService<PvfResourceProvider>(),

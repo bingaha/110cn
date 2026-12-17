@@ -363,6 +363,18 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
         return variants.Length==0?null:variants[seed%(uint)variants.Length] with {Difficulty=difficulty,WisdomReward=reward};
     }
 
+    // 110CN retains world selectors, fame rows and weekly missions after removing DGN entries.
+    // Challenges are independent. Storm Lane uses one fixed pool of normal and hidden routes.
+    internal static ImmutableHashSet<uint> RetiredDungeonIds(ResourceIndex dungeons)
+    {
+        var retired=LocalFarmingDungeonRules.ChallengeIds.Where(id=>!dungeons.Entries.ContainsKey(id)).ToImmutableHashSet();
+        int routes=LocalStormLaneRules.AllIds.Count(id=>dungeons.Entries.ContainsKey(id));
+        if(routes==0)return retired.Union(LocalStormLaneRules.AllIds);
+        if(routes!=LocalStormLaneRules.AllIds.Length)
+            throw new InvalidDataException($"Incomplete Storm Lane dungeon index ({routes} routes)");
+        return retired;
+    }
+
     private Snapshot Current()
     {
         lock(_gate)
@@ -469,15 +481,16 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
                 }
             var farmingAics=quests is null?null:resources.ReadIndex("aicharacter",listBudget);
             var farming=ImmutableArray<FarmingBranch>.Empty;
+            var retired=isClient110?RetiredDungeonIds(dungeons):ImmutableHashSet<uint>.Empty;
             if(quests is not null)
-                foreach(uint id in FarmingIds)
+                foreach(var (id,dungeonPath) in FarmingEntries(dungeons,retired))
                 {
                     int gate=LocalFarmingDungeonRules.Gate(id);
                     void LoadFarming()
                     {
                         farming=farming.AddRange(BuildFarming(resources.ReadText(worlds.Entries[gate],scriptBudget),
                             resources.ReadText("etc/guidesystem/100lvfarmingguideregulartab.etc",scriptBudget),
-                            resources.ReadText(dungeons.Entries[id],scriptBudget),
+                            resources.ReadText(dungeonPath,scriptBudget),
                             map=>maps.Entries.TryGetValue(map,out string? path)?resources.ReadDungeonMapText(path,scriptBudget)
                                 :throw new InvalidDataException("Farming map index entry is missing"),
                             code=>monsters.Entries.ContainsKey(code),code=>farmingAics!.Entries.ContainsKey(code),id,gate));
@@ -519,7 +532,7 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
                 }
             }
             ImmutableArray<LocalDungeonDefinition> storm=[];
-            if(quests is not null)
+            if(quests is not null&&!retired.Contains(LocalStormLaneRules.NormalIds[0]))
             {
                 ImmutableArray<LocalDungeonDefinition> LoadStorm()=>BuildStormLane(resources.ReadText(worlds.Entries[LocalStormLaneRules.Gate],scriptBudget),resources.ReadText("etc/dungeonetc/stormlane.etc",scriptBudget),
                     id=>resources.ReadText(dungeons.Entries[id],scriptBudget),id=>resources.ReadDungeonMapText(maps.Entries[id],scriptBudget),code=>monsters.Entries.ContainsKey(code),
@@ -599,6 +612,10 @@ public sealed partial class LocalDungeonCatalog(PvfResourceProvider resources,IL
                     .Concat(client110NormalDungeons.Values.SelectMany(m=>m.Keys))
                     .Concat(new uint[]{120,121,123,124,100003298,100003299}).ToHashSet();
                 legacy.RemoveWhere(Client110SharedQuestDungeon);
+                legacy.UnionWith(retired);
+                // These routes have a dedicated settlement owner even while closed.
+                legacy.Add(ArbitratorDungeonId);
+                legacy.UnionWith(UnknownForestRoutes);
             }
             LocalMainlineDungeonCatalog? mainline=null;
             if(quests is not null)

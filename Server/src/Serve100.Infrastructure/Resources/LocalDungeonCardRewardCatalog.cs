@@ -200,9 +200,7 @@ public sealed partial class LocalDungeonCardRewardCatalog : ILocalDungeonCardRew
             identity.Append("DI|").Append(bonus.ToString("G29",CultureInfo.InvariantCulture)).Append('\n');
         var probabilities=native&&clear.Contains("[drop prob]",StringComparison.Ordinal)?ParseProbabilities(clear):[];
         var rarity=native&&clear.Contains("[basis of rarity dicision]",StringComparison.Ordinal)
-            ?ParseUnsigned(clear,"basis of rarity dicision",8):[];
-        if(!rarity.IsEmpty&&(!rarity.SequenceEqual(rarity.Order())||rarity[^1]<1_000_000))
-            throw new InvalidDataException("Card reward rarity requires eight ordered cumulative thresholds");
+            ?ParseRarity(clear):[];
         var windows=native&&clear.Contains("[item drop ref table]",StringComparison.Ordinal)?ParseWindows(clear,isClient110):ImmutableDictionary<byte,Window>.Empty;
         var mapRates=native&&clear.Contains("[reward item rate per map max count]",StringComparison.Ordinal)?ParseMapRates(clear):ImmutableDictionary<byte,uint>.Empty;
         var blankItems=native&&clear.Contains("[gold card blank item]",StringComparison.Ordinal)
@@ -212,8 +210,10 @@ public sealed partial class LocalDungeonCardRewardCatalog : ILocalDungeonCardRew
         foreach(uint value in rarity)identity.Append("R|").Append(value).Append('\n');
         // Bind the repaired upper domain only when a profile can pass the
         // fourth column. Current PVF/old plans keep their original identity.
-        if(rarity.Length==8&&rarity[3]<1_000_000)
-            identity.Append("free-rarity-domain/v1;all-eight-pvf-columns;retain-unavailable-outcomes\n");
+        if(rarity.Length is 8 or 9&&rarity[3]<1_000_000)
+            identity.Append(rarity.Length==9
+                ?"free-rarity-domain/v2;all-nine-pvf-columns;retain-unavailable-outcomes\n"
+                :"free-rarity-domain/v1;all-eight-pvf-columns;retain-unavailable-outcomes\n");
         foreach(var row in windows.OrderBy(pair=>pair.Key))
             identity.Append("W|").Append(row.Key).Append('|').Append(row.Value.Down).Append('|').Append(row.Value.Up).Append('\n');
         foreach(var row in mapRates.OrderBy(pair=>pair.Key))
@@ -365,6 +365,17 @@ public sealed partial class LocalDungeonCardRewardCatalog : ILocalDungeonCardRew
             throw new InvalidDataException("Card reward section is incomplete: "+tag);
         return values.Select(value=>uint.Parse(value,NumberStyles.None,CultureInfo.InvariantCulture)).ToImmutableArray();
     }
+    private static ImmutableArray<uint> ParseRarity(string clear)
+    {
+        string[] values=Tokens(LocalGameplayResourceText.Section(clear,"basis of rarity dicision"));
+        if(values.Length is not (8 or 9)||values.Any(value=>!uint.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out _)))
+            throw new InvalidDataException("Card reward rarity requires eight or nine cumulative thresholds");
+        var rarity=values.Select(value=>uint.Parse(value,NumberStyles.None,CultureInfo.InvariantCulture)).ToImmutableArray();
+        uint maximum=(uint)(1_000_000+rarity.Length-4);
+        if(rarity.Any(value=>value>maximum)||!rarity.SequenceEqual(rarity.Order())||rarity[^1]<1_000_000)
+            throw new InvalidDataException("Card reward rarity requires ordered cumulative thresholds");
+        return rarity;
+    }
     private static ImmutableDictionary<byte,Window> ParseWindows(string clear,bool isClient110=false)
     {
         string[] values=Tokens(LocalGameplayResourceText.Section(clear,"item drop ref table"));
@@ -453,7 +464,7 @@ public sealed partial class LocalDungeonCardRewardCatalog : ILocalDungeonCardRew
         if(snapshot.Equipment.IsEmpty)return default;
         uint roll=checked((uint)(Sample(run,weightedKills,hash,1)%1_000_000));int rarity=0;
         while(rarity<snapshot.Rarity.Length&&roll>=(itemType==2&&multiplier is int value
-            ?LocalDungeonLuckRules.Threshold(snapshot.Rarity,0,rarity,value):snapshot.Rarity[rarity]))rarity++;
+            ?LocalDungeonLuckRules.Threshold(snapshot.Rarity,0,rarity,value,snapshot.Rarity.Length):snapshot.Rarity[rarity]))rarity++;
         if(rarity>=snapshot.Rarity.Length)return default;
         if(!snapshot.Windows.TryGetValue(run.RewardLevel,out var window))return default;
         // Use the same PVF grade interval as ordinary ground equipment. An

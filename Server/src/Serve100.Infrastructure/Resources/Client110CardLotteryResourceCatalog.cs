@@ -10,17 +10,29 @@ namespace Serve100.Infrastructure.Resources;
 public static class Client110CardLotteryResourceCatalog
 {
     public const string ResourcePath = "live/else/chn/2023/0921_packageevent/chn_cardlottery.cos";
+    public const string TreasureHuntPath = "live/else/chn/2024/0912_nationalday/chn_cardlottery.cos";
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 
     public static Client110CardLotteryCatalog Load(PvfResourceProvider resources, LocalPvfItemTemplates templates)
     {
-        string text = resources.ReadText(ResourcePath, 1024 * 1024);
-        return Parse(text, id =>
+        // 34.3.5.6 also retains a modified 2023 script. Never mix its rewards with the new event.
+        string text;
+        bool treasureHunt = true;
+        try { text = resources.ReadText(TreasureHuntPath, 1024 * 1024); }
+        catch (FileNotFoundException ex) when (ex.FileName == TreasureHuntPath)
+        {
+            treasureHunt = false;
+            text = resources.ReadText(ResourcePath, 1024 * 1024);
+        }
+        var catalog = Parse(text, id =>
         {
             templates.Prepare([id]);
             return templates.Get(id) ?? templates.GetGm(id)
                 ?? throw new InvalidDataException($"Card lottery item '{id}' has no supported template");
         });
+        if (treasureHunt != (catalog.Missions.Length == 3))
+            throw new InvalidDataException("Card lottery missions do not match their event directory");
+        return catalog;
     }
 
     public static Client110CardLotteryCatalog Parse(string text, Func<uint, LocalItemTemplate> resolve)
@@ -31,6 +43,7 @@ public static class Client110CardLotteryResourceCatalog
         string cleaned = text.Replace("\0", "");
         string normalSection = Section(cleaned, "normal game info");
         uint normalTicketId = checked((uint)SingleInt(normalSection, "ticket item index"));
+        int? ticketCount = OptionalInt(normalSection, "ticket item count");
         int specialSetIndex = SingleInt(normalSection, "special card set index");
         string specialSection = Section(normalSection, "special card set info");
         var specialCards = ParseCardList(Section(specialSection, "card list"));
@@ -39,7 +52,10 @@ public static class Client110CardLotteryResourceCatalog
         var specialJokerReward = ParseReward(FieldLine(specialSection, "joker card reward"), resolve);
 
         string hiddenSection = Section(cleaned, "hidden game info");
-        uint hiddenTicketId = checked((uint)SingleInt(hiddenSection, "ticket item index"));
+        int? hiddenTicketId = OptionalInt(hiddenSection, "ticket item index");
+        if (normalTicketId == 0 || hiddenTicketId is <= 0 || ticketCount is <= 0
+            || hiddenTicketId.HasValue == ticketCount.HasValue)
+            throw new InvalidDataException("Invalid card lottery ticket configuration");
         int hiddenProb = SingleInt(hiddenSection, "hidden game prob");
 
         string missionListSection = Section(cleaned, "mission info list");
@@ -52,11 +68,19 @@ public static class Client110CardLotteryResourceCatalog
             int condition = SingleInt(body, "condition");
             int targetPoint = SingleInt(body, "target point");
             var reward = ParseReward(FieldLine(body, "reward"), resolve);
-            missions.Add(new Client110CardLotteryMission(mIdx++, mType, condition, targetPoint, reward));
+            int? repeats = OptionalInt(body, "repeat count");
+            if (repeats.HasValue != ticketCount.HasValue || repeats is <= 0 || targetPoint <= 0)
+                throw new InvalidDataException("Invalid card lottery mission counters");
+            missions.Add(new Client110CardLotteryMission(mIdx++, mType, condition, targetPoint, reward)
+            {
+                RepeatCount = repeats ?? 1
+            });
         }
 
-        if (missions.Count != 2)
-            throw new InvalidDataException($"Card lottery requires 2 missions, got {missions.Count}");
+        if (missions.Count is not (2 or 3) || missions[0].MissionType != "bonus"
+            || missions[1].MissionType != "special"
+            || (missions.Count == 3 && (hiddenTicketId.HasValue || missions[2].MissionType != "play")))
+            throw new InvalidDataException("Unsupported card lottery mission layout");
 
         string cardSetListSection = Section(cleaned, "card set list");
         var cardSets = ImmutableArray.CreateBuilder<Client110CardLotteryCardSet>(14);
@@ -104,14 +128,15 @@ public static class Client110CardLotteryResourceCatalog
 
         return new Client110CardLotteryCatalog(
             resolve(normalTicketId),
-            resolve(hiddenTicketId),
+            hiddenTicketId is int id ? resolve((uint)id) : null,
             specialSetIndex,
             specialSet,
             hiddenProb,
             missions.ToImmutable(),
             cardSets.ToImmutable())
         {
-            ResourceHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cleaned)))
+            ResourceHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(cleaned))),
+            NormalTicketCount = ticketCount ?? 1
         };
     }
 
@@ -172,6 +197,17 @@ public static class Client110CardLotteryResourceCatalog
         if (!match.Success)
             throw new InvalidDataException($"Missing card lottery field '[{name}]'");
         return match.Groups[1].Value.Trim();
+    }
+
+    private static int? OptionalInt(string body, string name)
+    {
+        int fields = Regex.Count(body, @"(?m)^[ \t]*\[" + Regex.Escape(name) + @"\]", RegexOptions.None, Timeout);
+        return fields switch
+        {
+            0 => null,
+            1 => SingleInt(body, name),
+            _ => throw new InvalidDataException($"Duplicate card lottery field '[{name}]'")
+        };
     }
 
     private static int SingleInt(string body, string name)

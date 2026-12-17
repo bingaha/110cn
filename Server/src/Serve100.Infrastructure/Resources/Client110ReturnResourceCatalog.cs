@@ -19,6 +19,8 @@ public static class Client110ReturnResourceCatalog
             templates.Prepare([id]);
             return templates.Get(id) ?? throw new InvalidDataException($"Return reward {id} has no item template");
         }, newbie);
+        if (catalog.Layout == Client110ReturnLayout.SixMilestonesWithoutDaily)
+            return catalog;
         // Explicit local eligibility policy: the original event does not publish
         // its 'proper dungeon' predicate. Count only 110 normal/hero dungeons
         // positively identified by this PVF, never tutorials or arbitrary clears.
@@ -48,9 +50,18 @@ public static class Client110ReturnResourceCatalog
     {
         if (text.Length > 1024 * 1024) throw new InvalidDataException("Return resource exceeds its bound");
         string prefix = newbie ? "newbie" : "return";
+        // The newer campaign closes the reward section with its full name.
+        // Missing a daily block alone must not turn a broken legacy event into this layout.
+        bool sixMilestones = text.Contains("[/return mission clear reward]", StringComparison.Ordinal);
+        if (sixMilestones && (newbie || text.Contains(" daily mission list]", StringComparison.Ordinal)
+                || text.Contains("newbie mission list]", StringComparison.Ordinal)
+                || text.Contains("newbie mission clear reward]", StringComparison.Ordinal)
+                || text.Contains("[/mission clear reward]", StringComparison.Ordinal)))
+            throw new InvalidDataException("Inconsistent return campaign sections");
         var missions = ImmutableDictionary.CreateBuilder<int, Client110ReturnMission>();
         foreach (bool daily in new[] { false, true })
         {
+            if (daily && sixMilestones) continue;
             string name = prefix + (daily ? " daily mission list" : " mission list");
             string list = Section(text, name, name);
             foreach (Match match in Regex.Matches(list, @"(?s)\[mission\](.*?)\[/mission\]", RegexOptions.None, Timeout))
@@ -73,25 +84,30 @@ public static class Client110ReturnResourceCatalog
                     throw new InvalidDataException("Duplicate return mission id within its player category");
             }
         }
-        if (missions.Count == 0 || missions.Values.Count(mission => mission.Daily) != 1)
-            throw new InvalidDataException("Return catalog requires main missions and one daily mission");
+        if (!missions.Values.Any(mission => !mission.Daily) ||
+            missions.Values.Count(mission => mission.Daily) != (sixMilestones ? 0 : 1))
+            throw new InvalidDataException("Return mission list does not match its campaign");
         int seconds = Single(text, "benefit period");
         if (seconds is < 1 or > 366 * 24 * 3600) throw new InvalidDataException("Invalid return benefit period");
         var welcome = Numbers(Field(text, "welcome reward"));
         if (welcome.Length != 4) throw new InvalidDataException("Return welcome rewards must declare both player categories");
         var accumulated = ImmutableDictionary.CreateBuilder<int, ImmutableArray<LocalAssetGrant>>();
-        var values = Numbers(Section(text, prefix + " mission clear reward", "mission clear reward"));
-        if (values.Length == 0 || values.Length % 3 != 0 || values.Length > 9)
+        string rewardSection = prefix + " mission clear reward";
+        var values = Numbers(Section(text, rewardSection, sixMilestones ? rewardSection : "mission clear reward"));
+        ReadOnlySpan<int> thresholds = [3, 6, 10, 15, 20, 23];
+        if (sixMilestones ? values.Length != thresholds.Length * 3 : values.Length == 0 || values.Length % 3 != 0 || values.Length > 9)
             throw new InvalidDataException("Invalid cumulative return rewards");
         for (int index = 0; index < values.Length; index += 3)
         {
-            if (values[index] < 1 || !accumulated.TryAdd(values[index], Rewards(values.Slice(index + 1, 2), resolve)))
+            if (values[index] < 1 || (sixMilestones && (values[index] != thresholds[index / 3] || values[index] > missions.Count))
+                || !accumulated.TryAdd(values[index], Rewards(values.Slice(index + 1, 2), resolve)))
                 throw new InvalidDataException("Invalid cumulative return milestone");
         }
         return new(seconds, missions.ToImmutable(), Rewards(welcome.Slice(newbie ? 2 : 0, 2), resolve), accumulated.ToImmutable())
         {
             ResourceHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))),
-            Newbie = newbie
+            Newbie = newbie,
+            Layout = sixMilestones ? Client110ReturnLayout.SixMilestonesWithoutDaily : Client110ReturnLayout.DailyAndThreeMilestones
         };
     }
 
