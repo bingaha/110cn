@@ -188,15 +188,7 @@ public sealed partial class LocalExpertJobCatalog : ILocalExpertJobCatalog,ILoca
             &&storeCharge[0] is >=0 and <=int.MaxValue,"maximum shop fee");
         var enchantLoss=job==1?Numbers(Section(text,fields,"endurance reduce"),2):[];
         Require(enchantLoss.Length==0||enchantLoss.Length==2&&enchantLoss[0]>=0&&enchantLoss[0]<=ushort.MaxValue&&enchantLoss[1] is >=1 and <=11,"enchant endurance");
-        var cardValues=Numbers(Section(text,fields,"monstercard exp"),10);var cardExperience=ImmutableArray.CreateBuilder<LocalExpertJobMonsterCardExperience>();
-        for(int i=0;i<cardValues.Length;i+=10)
-        {
-            Require(job==1&&cardValues[i]==i/10+1&&cardValues[i]<=levels.Count&&cardValues[i+7]==0
-                &&cardValues.Skip(i+1).Take(6).All(value=>value>=0&&value<=100)
-                &&cardValues[i+8]>=0&&cardValues[i+9]>=cardValues[i+8],"monster-card experience");
-            cardExperience.Add(new(checked((byte)cardValues[i]),cardValues.Skip(i+1).Take(5).Select(value=>checked((byte)value)).ToImmutableArray(),
-                checked((byte)cardValues[i+6]),U(cardValues[i+8]),U(cardValues[i+9])));
-        }
+        var cardExperience=ParseMonsterCardExperience(job,Section(text,fields,"monstercard exp"),levels.Count);
         var product=Numbers(Section(text,fields,"product exp"),3);var products=ImmutableArray.CreateBuilder<LocalExpertJobProductExperience>();
         for(int i=0;i<product.Length;i+=3){Require(product[i]>0&&product[i+1]>=0&&product[i+2]>=product[i+1],"product experience");products.Add(new(U(product[i]),U(product[i+1]),U(product[i+2])));}
         var sell=Numbers(Section(text,fields,"only sell items"),2);var onlySell=ImmutableArray.CreateBuilder<uint>();var sellIndices=new HashSet<uint>();
@@ -224,7 +216,7 @@ public sealed partial class LocalExpertJobCatalog : ILocalExpertJobCatalog,ILoca
             GiveUpCosts=giveUpCosts.Select(U).ToImmutableArray(),
             GiveUpClearQuests=giveUpQuests.Select(id=>checked((ushort)id)).ToImmutableArray(),
             GiveUpDeleteItems=giveUpItems.Select(U).ToImmutableArray(),
-            EnchantDurabilityReduction=enchantLoss.Length==0?(ushort)0:checked((ushort)enchantLoss[0]),EnchantDurabilityMinimumLevel=enchantLoss.Length==0?(byte)0:checked((byte)enchantLoss[1]),MonsterCardExperience=cardExperience.ToImmutable(),Disassembly=job==3&&Section(text,fields,"disjoint result").Length!=0?ParseDisassembly(text,common):null,RarityRecipes=rarityRecipes,OnlySellItems=onlySell.ToImmutable()};
+            EnchantDurabilityReduction=enchantLoss.Length==0?(ushort)0:checked((ushort)enchantLoss[0]),EnchantDurabilityMinimumLevel=enchantLoss.Length==0?(byte)0:checked((byte)enchantLoss[1]),MonsterCardExperience=cardExperience,Disassembly=job==3&&Section(text,fields,"disjoint result").Length!=0?ParseDisassembly(text,common):null,RarityRecipes=rarityRecipes,OnlySellItems=onlySell.ToImmutable()};
     }
     public static LocalExpertJobRecipe ParseRecipe(byte job,ushort skillId,uint recipeIndex,uint recipeId,uint outputId,byte level,string text)
         =>ParseRecipe(job,skillId,recipeIndex,recipeId,outputId,level,text,Fields(text));
@@ -263,6 +255,35 @@ public sealed partial class LocalExpertJobCatalog : ILocalExpertJobCatalog,ILoca
     {
         var tokens=text.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries);Require(tokens.Length%width==0,"incomplete numeric row");
         return tokens.Select(t=>long.TryParse(t,NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out var n)?n:throw Invalid("non-integer field")).ToArray();
+    }
+    private static ImmutableArray<LocalExpertJobMonsterCardExperience> ParseMonsterCardExperience(byte job,string text,int levelCount)
+    {
+        var result=ImmutableArray.CreateBuilder<LocalExpertJobMonsterCardExperience>();
+        var tokens=text.Split((char[]?)null,StringSplitOptions.RemoveEmptyEntries);
+        if(tokens.Length==0)return [];
+        var values=tokens.Select(t=>long.TryParse(t,NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out var n)?n:throw Invalid("non-integer field")).ToArray();
+        foreach(int width in new[]{11,10})
+        {
+            if(values.Length%width!=0)continue;
+            result.Clear();
+            bool valid=true;int rows=values.Length/width;
+            for(int row=0;row<rows&&valid;row++)
+            {
+                int i=row*width;
+                int offset=width-10;
+                // 34.3.5.6 inserts an additional reserved column before the experience range.
+                // All current rows are zero; reject non-zero values until their semantics are confirmed.
+                bool newColumnsZero=values[i+7]==0&&(width!=11||values[i+8]==0);
+                valid=job==1&&values[i]==row+1&&values[i]<=levelCount&&newColumnsZero
+                    &&values.Skip(i+1).Take(6).All(value=>value>=0&&value<=100)
+                    &&values[i+8+offset]>=0&&values[i+9+offset]>=values[i+8+offset];
+                if(!valid)break;
+                result.Add(new(checked((byte)values[i]),values.Skip(i+1).Take(5).Select(value=>checked((byte)value)).ToImmutableArray(),
+                    checked((byte)values[i+6]),U(values[i+8+offset]),U(values[i+9+offset])));
+            }
+            if(valid)return result.ToImmutable();
+        }
+        throw Invalid("monster-card experience");
     }
     private static uint U(long n){Require(n is >=0 and <=uint.MaxValue,"unsigned value");return (uint)n;}
     private static byte Level(long n){Require(n is >0 and <=byte.MaxValue,"level");return (byte)n;}

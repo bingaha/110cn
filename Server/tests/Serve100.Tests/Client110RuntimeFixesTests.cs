@@ -17,9 +17,9 @@ public static class Client110RuntimeFixesTests
             CodecTrimsLiveCapturedC283C469C684AndPreservesInvalidShapes);
         yield return ("110CN bridge routes observe C283/C469 silently and handle C684 name check while keeping 100-cap C692",
             BridgeRoutesObserveC283C469AndHandleC684NameCheckWhileKeeping100CapC692);
-        yield return ("110CN C197 506B game options persist across restart, ignore all-zero, defer quick-chat restore and stay isolated from 100-cap 372B",
-            Client110GameOptions506BPersistAcrossRestartAndStayIsolatedFrom100Cap372B);
-        yield return ("110CN options schema defines isolated 506B table under format version 10 without changing 100-cap 372B column",
+        yield return ("110CN C197 510B game options persist across restart, ignore all-zero, defer quick-chat restore and stay isolated from 100-cap 372B",
+            Client110GameOptions510BPersistAcrossRestartAndStayIsolatedFrom100Cap372B);
+        yield return ("110CN options schema defines isolated 510B table under format version 10 without changing 100-cap 372B column",
             Client110OptionsSchemaDefinitionAndFormatVersion10Contract);
         yield return ("110CN first login emits empty N173 to initialize OptionManager and observes C1465 silently",
             Client110FirstLoginEmitsEmptyN173AndObservesC1465);
@@ -251,7 +251,7 @@ public static class Client110RuntimeFixesTests
         }
     }
 
-    private static async Task Client110GameOptions506BPersistAcrossRestartAndStayIsolatedFrom100Cap372B()
+    private static async Task Client110GameOptions510BPersistAcrossRestartAndStayIsolatedFrom100Cap372B()
     {
         var store = new InMemoryRuntimeStore();
 
@@ -259,12 +259,12 @@ public static class Client110RuntimeFixesTests
         options372[0] = 0x3A;
         options372[371] = 0x7F;
 
-        byte[] options506 = new byte[Client110PreferencePackets.GameOptionBytes];
-        options506[0] = 0x5B;
-        options506[250] = 0x99;
-        options506[505] = 0xE1;
+        byte[] options510 = new byte[Client110PreferencePackets.GameOptionBytes];
+        options510[0] = 0x5B;
+        options510[250] = 0x99;
+        options510[509] = 0xE1;
 
-        byte[] zero506 = new byte[Client110PreferencePackets.GameOptionBytes];
+        byte[] zero510 = new byte[Client110PreferencePackets.GameOptionBytes];
 
         // 1. 100-cap session saves 372B options
         await using (var cap100 = new EntryHarness(store, client110Bridge: false))
@@ -277,7 +277,7 @@ public static class Client110RuntimeFixesTests
             Check.True(store.Account.Client110GameOptions.IsDefaultOrEmpty);
         }
 
-        // 2. 110CN session saves quick chat first, ignores all-zero 506B, then saves real 506B (triggering deferred N173)
+        // 2. 110CN session saves quick chat first, ignores all-zero 510B, then saves real 510B (triggering deferred N173)
         byte[] quickChat0 = new byte[LocalQuickChatPackets.BlockLength];
         Encoding.ASCII.GetBytes("Hello110").CopyTo(quickChat0, 0);
         store.SetQuickChat(new LocalQuickChatState([.. quickChat0], []));
@@ -287,32 +287,34 @@ public static class Client110RuntimeFixesTests
             await bridge.LoginAndOpenRosterAsync();
             bridge.Sent.Clear();
 
-            byte[] saveZero506 = new PacketWriter(4 + 506).U32(506).Raw(zero506).Bytes();
-            var ignored = await bridge.DispatchAsync(LocalGameOptionPackets.SaveOpcode, saveZero506);
+            byte[] saveZero510 = new PacketWriter(Client110PreferencePackets.GameOptionSaveBytes)
+                .U32((uint)Client110PreferencePackets.GameOptionBytes).Raw(zero510).Bytes();
+            var ignored = await bridge.DispatchAsync(LocalGameOptionPackets.SaveOpcode, saveZero510);
             Check.Equal("Client110GameOptionsIgnored", ignored.Outcome);
             Check.True(store.Account.Client110GameOptions.IsDefaultOrEmpty);
             Check.Equal(0, bridge.Sent.Count);
 
-            byte[] save506 = new PacketWriter(4 + 506).U32(506).Raw(options506).Bytes();
-            var saved = await bridge.DispatchAsync(LocalGameOptionPackets.SaveOpcode, save506);
+            byte[] save510 = new PacketWriter(Client110PreferencePackets.GameOptionSaveBytes)
+                .U32((uint)Client110PreferencePackets.GameOptionBytes).Raw(options510).Bytes();
+            var saved = await bridge.DispatchAsync(LocalGameOptionPackets.SaveOpcode, save510);
             Check.Equal("LocalEntryOptionsSaved", saved.Outcome);
-            Check.Bytes(options506, store.Account.Client110GameOptions.ToArray());
+            Check.Bytes(options510, store.Account.Client110GameOptions.ToArray());
             Check.Bytes(options372, store.Account.GameOptions.ToArray());
 
-            // Deferred quick-chat restore emits 1118B N173 on first 506B C197 save
+            // Deferred quick-chat restore emits 1122B N173 on first 510B C197 save
             var n173Deferred = bridge.Sent.Single(p => p.Class == 0 && p.Opcode == Client110PreferencePackets.GameOptionsNoticeOpcode);
-            Check.Equal(4 + 506 + 8 + 600, n173Deferred.Body.Length);
-            Check.Bytes(options506, n173Deferred.Body.AsSpan(4, 506).ToArray());
-            Check.Bytes(quickChat0, n173Deferred.Body.AsSpan(4 + 506 + 4, 300).ToArray());
+            Check.Equal(4 + 510 + 8 + 600, n173Deferred.Body.Length);
+            Check.Bytes(options510, n173Deferred.Body.AsSpan(4, 510).ToArray());
+            Check.Bytes(quickChat0, n173Deferred.Body.AsSpan(4 + 510 + 4, 300).ToArray());
         }
 
-        // 3. Brand-new LocalEntryModule instance (simulating server process restart) restores 506B via N173 for 110CN
+        // 3. Brand-new LocalEntryModule instance (simulating server process restart) restores 510B via N173 for 110CN
         await using (var bridgeRestarted = new EntryHarness(store, client110Bridge: true))
         {
             await bridgeRestarted.LoginAsync();
             var n173 = bridgeRestarted.Sent.Single(p => p.Class == 0 && p.Opcode == Client110PreferencePackets.GameOptionsNoticeOpcode);
-            Check.Equal(506u, BinaryPrimitives.ReadUInt32LittleEndian(n173.Body.AsSpan(0)));
-            Check.Bytes(options506, n173.Body.AsSpan(4, 506).ToArray());
+            Check.Equal(510u, BinaryPrimitives.ReadUInt32LittleEndian(n173.Body.AsSpan(0)));
+            Check.Bytes(options510, n173.Body.AsSpan(4, 510).ToArray());
         }
 
         // 4. Brand-new 100-cap LocalEntryModule instance still restores untouched 372B via N173
@@ -325,13 +327,13 @@ public static class Client110RuntimeFixesTests
         }
 
         // 5. SameAccountFacts compares Client110GameOptions by value and LocalPartyDungeonGuardExecutor allows saving it
-        var snapA = store.Account with { Client110GameOptions = ImmutableArray.Create(options506.ToArray()) };
-        var snapB = store.Account with { Client110GameOptions = ImmutableArray.Create(options506.ToArray()) };
-        byte[] diff506 = (byte[])options506.Clone();
-        diff506[10] ^= 0xFF;
-        var snapC = store.Account with { Client110GameOptions = ImmutableArray.Create(diff506) };
-        Check.True(LocalAssetsRules.SameAccountFacts(snapA, snapB), "Identical 506B copies must compare equal");
-        Check.True(!LocalAssetsRules.SameAccountFacts(snapA, snapC), "Different 506B bytes must compare unequal");
+        var snapA = store.Account with { Client110GameOptions = ImmutableArray.Create(options510.ToArray()) };
+        var snapB = store.Account with { Client110GameOptions = ImmutableArray.Create(options510.ToArray()) };
+        byte[] diff510 = (byte[])options510.Clone();
+        diff510[10] ^= 0xFF;
+        var snapC = store.Account with { Client110GameOptions = ImmutableArray.Create(diff510) };
+        Check.True(LocalAssetsRules.SameAccountFacts(snapA, snapB), "Identical 510B copies must compare equal");
+        Check.True(!LocalAssetsRules.SameAccountFacts(snapA, snapC), "Different 510B bytes must compare unequal");
 
         bool innerInvoked = false;
         var guard = new LocalPartyDungeonGuardExecutor(new DelegateExecutor((cmd, _, _) =>
@@ -343,7 +345,7 @@ public static class Client110RuntimeFixesTests
         var sharedSnapshot = new SessionSnapshot(true, 0, null,
             ImmutableDictionary<Type, IModuleState>.Empty.Add(typeof(LocalDungeonState), sharedRun));
         var effect = await guard.ExecuteAsync(
-            new LocalSaveClient110GameOptionsCommand(ImmutableArray.Create(options506)),
+            new LocalSaveClient110GameOptionsCommand(ImmutableArray.Create(options510)),
             new CommandContext(Guid.NewGuid(), sharedSnapshot),
             CancellationToken.None);
         Check.True(innerInvoked, "Shared dungeon guard must allow LocalSaveClient110GameOptionsCommand");
@@ -357,9 +359,9 @@ public static class Client110RuntimeFixesTests
         var tables = MySqlSchemaDefinition.ForModule("local-entry");
         var optionsTable = tables.Single(t => t.Name == "local_account_client110_options");
         Check.Equal(MySqlSchemaDefinition.Client110Options.CreateSql, optionsTable.CreateSql);
-        Check.True(optionsTable.CreateSql.Contains("`game_options` varbinary(506) NOT NULL", StringComparison.Ordinal));
+        Check.True(optionsTable.CreateSql.Contains("`game_options` varbinary(510) NOT NULL", StringComparison.Ordinal));
         Check.True(optionsTable.CreateSql.Contains("FOREIGN KEY (`account`) REFERENCES `local_entry_accounts` (`account`)", StringComparison.Ordinal));
-        Check.True(optionsTable.CreateSql.Contains("CHECK ((length(`game_options`) in (0,506)))", StringComparison.Ordinal));
+        Check.True(optionsTable.CreateSql.Contains("CHECK ((length(`game_options`) in (0,510)))", StringComparison.Ordinal));
 
         // 100-cap local_entry_accounts table remains strictly frozen at varbinary(372)
         var accountsTable = tables.Single(t => t.Name == "local_entry_accounts");

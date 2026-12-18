@@ -18,6 +18,10 @@ internal static class LocalExpertJobDisassemblyResourceTests
         Check.Equal((ushort)3,low.DurabilityLoss);Check.Equal(1u,low.Experience);
         var high=LocalExpertJobCatalog.RollDisassembly(rules,equipment,7,13680,0,new MaximumRandom());Check.Equal(162u,high.Materials.Single(m=>m.ItemId==3037).Count);
         var critical=LocalExpertJobCatalog.RollDisassembly(rules,equipment,7,13680,0,new MinimumRandom());Check.Equal(310u,critical.Materials.Single(m=>m.ItemId==3033).Count);
+        var eighth=LocalExpertJobCatalog.ParseDisassemblyEquipment(100,"[rarity]\n8\n[minimum level]\n85");
+        Check.Equal((byte)8,eighth.Rarity);
+        var eighthRules=LocalExpertJobCatalog.ParseDisassembly(Text.Replace("0 1 0 3037 0.99","0 8 0 3037 0.99"));
+        Check.Equal((byte)8,eighthRules.Rows[0].Rarity);
         Check.Equal((ushort)1,critical.DurabilityLoss);Check.Equal(0u,critical.Experience);
         Check.Throws<InvalidDataException>(()=>LocalExpertJobCatalog.RollDisassembly(rules,equipment,1,13680,1,new MinimumRandom()));
         Check.Throws<InvalidDataException>(()=>LocalExpertJobCatalog.ParseDisassemblyEquipment(100,"[rarity]\n1\n[minimum level]\n85\n[cannot disjoint]\n1"));
@@ -48,7 +52,7 @@ internal static class LocalExpertJobDisassemblyResourceTests
         string Read(string path)
         {
             if(jobFiles.TryGetValue(path,out var text))return text;
-            reads++;
+            Interlocked.Increment(ref reads);
             return path switch
             {
                 "ordinary.equ"=>"[rarity]\n1\n[minimum level]\n85",

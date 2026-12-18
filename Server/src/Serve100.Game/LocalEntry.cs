@@ -146,7 +146,7 @@ public sealed record LocalHeartbeatCommand : SessionCommand
 }
 public sealed record LocalSaveHotkeysCommand(ImmutableArray<byte> Keys) : SessionCommand;
 public sealed record LocalSaveGameOptionsCommand(ImmutableArray<byte> Options,int ExpectedLength=372) : SessionCommand;
-public sealed record LocalSaveClient110GameOptionsCommand(ImmutableArray<byte> Options,int ExpectedLength=506) : SessionCommand;
+public sealed record LocalSaveClient110GameOptionsCommand(ImmutableArray<byte> Options,int ExpectedLength=510) : SessionCommand;
 public sealed record LocalDuelChannelInfoCommand : SessionCommand;
 public sealed record LocalNameCheckCommand(string Name) : SessionCommand;
 public sealed record LocalCreateCommand(byte Job,string Name,byte GrowType=0,bool CompleteOpening=false) : SessionCommand;

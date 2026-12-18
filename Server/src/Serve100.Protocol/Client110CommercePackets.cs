@@ -49,18 +49,16 @@ public static class Client110CommercePackets
         => new PacketWriter(5).U8(0).U32(errorCode).Bytes();
 
     public const int ItemRow100Bytes = 153;           // 0x99 (100-cap native item row)
-    public const int ItemRow110Bytes = 188;           // 0xBC (110CN native item row)
-    public const int ItemRowPaddingBytes = ItemRow110Bytes - ItemRow100Bytes; // 35 trailing zero bytes
+    public const int ItemRow110Bytes = Client110AssetsPackets.ItemRowBytes; // 34.3.5.6 199B native item row
+    public const int ItemRowPaddingBytes = ItemRow110Bytes - ItemRow100Bytes; // 46 trailing zero bytes
 
-    public const int BuyAcceptedFixedBytes = 206;     // 1 + 4*4 + 188 + 1
-    public const int RepurchaseEntryBytes = 4 + ItemRow110Bytes; // 192
+    public const int BuyAcceptedFixedBytes = 1 + 4 * 4 + ItemRow110Bytes + 1; // 217
+    public const int RepurchaseEntryBytes = 4 + ItemRow110Bytes; // 203
     public const int RepurchaseRequestBytes = 5;
     public const int ExperienceBookRequestBytes = 3;
     public const int LevelTicketAcceptedBytes = 16;
     public const int BoxOpenHeaderBytes = 19;
     public const int BoxOpenRewardBytes = 11;
-
-    private static readonly byte[] ZeroItemPadding = new byte[ItemRowPaddingBytes];
 
     // Native item constructor 0x13faf40 preserves all offsets [0x00..0x98] from 100-cap 153B rows
     // and zero-initializes the appended 35B [0x99..0xBB].
@@ -69,11 +67,7 @@ public static class Client110CommercePackets
         if (row153Or188.Length == ItemRow110Bytes)
             return row153Or188.ToArray();
         if (row153Or188.Length == ItemRow100Bytes)
-        {
-            byte[] row188 = new byte[ItemRow110Bytes];
-            row153Or188.CopyTo(row188);
-            return row188;
-        }
+            return Client110AssetsPackets.ExpandItemRow(row153Or188);
         throw new ProtocolException($"110CN item row must be {ItemRow100Bytes} or {ItemRow110Bytes} bytes");
     }
 
@@ -360,7 +354,7 @@ public static class Client110CommercePackets
         }
         if (row153Or188.Length == ItemRow100Bytes)
         {
-            writer.Raw(row153Or188).Raw(ZeroItemPadding);
+            writer.Raw(Client110AssetsPackets.ExpandItemRow(row153Or188));
             return;
         }
         throw new ProtocolException($"110CN item row must be {ItemRow100Bytes} or {ItemRow110Bytes} bytes");

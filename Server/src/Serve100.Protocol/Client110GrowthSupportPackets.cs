@@ -54,9 +54,11 @@ public static class Client110GrowthSupportPackets
     public const ushort NewRoadmapInfoNoticeOpcode = 2214;     // slot=2 (Rc6, bs=16B), RVA 0xf3f160
 
     public const int SongOfBladeMissionSlots = 100;
-    public const int SongOfBladeProgressNoticeBytes = 4 + 4 + SongOfBladeMissionSlots * 8 + 1; // 809B
+    public const int SongOfBladeProgressSlotBytes = 12;
+    public const int SongOfBladeProgressNoticeBytes =
+        4 + 4 + SongOfBladeMissionSlots * SongOfBladeProgressSlotBytes + 1; // 34.3.5.6: 1209B
     public const int NewRoadmapNodeSlots = 64;
-    public const int NewRoadmapNoticeBytes = NewRoadmapNodeSlots * 4; // 256B = 0x100
+    public const int NewRoadmapNoticeBytes = 260; // 34.3.5.6: ReadRaw(0x104)
 
     private static readonly Encoding ClientNameEncoding = Encoding.UTF8;
 
@@ -145,8 +147,8 @@ public static class Client110GrowthSupportPackets
         return writer.Bytes();
     }
 
-    // N2100 subType=0 (RVA 0x1494a1e..0x1494b56): 严格 809B:
-    //   I32(0) + I32(exp) + 100 * { I32(progress) + I8(claimedStage) + U8(0) + U8(0) + U8(0) } + U8(flag)
+    // N2100 subType=0 (34.3.5.6 0x141BAA913..0x141BAB242): 1209B:
+    //   I32(0) + I32(exp) + 100 * Raw[12] + U8(flag)
     public static byte[] SongOfBladeProgressNotice2100(
         int expOrPoint,
         IReadOnlyDictionary<int, Client110SongOfBladeMissionSlot>? slots,
@@ -161,7 +163,7 @@ public static class Client110GrowthSupportPackets
             {
                 if (index is < 0 or >= SongOfBladeMissionSlots)
                     continue;
-                int off = 8 + index * 8;
+                int off = 8 + index * SongOfBladeProgressSlotBytes;
                 BinaryPrimitives.WriteInt32LittleEndian(body.AsSpan(off, 4), Math.Max(0, slot.Progress));
                 body[off + 4] = unchecked((byte)slot.ClaimedStage);
             }
@@ -170,7 +172,7 @@ public static class Client110GrowthSupportPackets
         return body;
     }
 
-    // N2214 (RVA 0xf3f160): 严格 256B (0x100) = 64 * I32(nodeBoughtCount[0..63]).
+    // N2214 (34.3.5.6 RVA 0x1416080b0): 严格 260B (0x104); first 64 * I32 are node bought counts.
     public static byte[] NewRoadmapInfoNotice2214(IReadOnlyDictionary<int, int>? boughtCounts)
     {
         byte[] body = new byte[NewRoadmapNoticeBytes];

@@ -44,7 +44,7 @@ public static partial class Client110HostM4Tests
         var delta = frames.Single(p => p.Opcode == 14).Body;
         Check.Equal((byte)0, delta[0]);
         Check.Equal((ushort)4, BinaryPrimitives.ReadUInt16LittleEndian(delta.AsSpan(1)));
-        var rows = Enumerable.Range(0, 4).Select(i => delta.AsSpan(3 + i * 188, 188).ToArray())
+        var rows = Enumerable.Range(0, 4).Select(i => delta.AsSpan(3 + i * Client110AssetsPackets.ItemRowBytes, Client110AssetsPackets.ItemRowBytes).ToArray())
             .ToDictionary(row => BinaryPrimitives.ReadUInt16LittleEndian(row));
         Check.True(rows.Keys.Order().SequenceEqual(new ushort[] { 0, 122, 123, 124 }), "Only wallet and changed/deleted slots belong in N14");
         Check.Equal(456u, BinaryPrimitives.ReadUInt32LittleEndian(rows[0].AsSpan(6)));

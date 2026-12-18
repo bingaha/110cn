@@ -483,7 +483,7 @@ internal static class Client110M4Tests
         byte[] core188 = Client110DungeonPackets.ItemCore188(rawDrop);
         Check.Equal(188, core188.Length);
         Check.Equal((byte)0x5A, core188[140]);
-        Check.True(core188.AsSpan(153, 35).IndexOfAnyExcept((byte)0) < 0, "153B -> 188B extension must zero-fill last 35B");
+        Check.True(core188.AsSpan(153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "153B -> 188B extension must zero-fill last 35B");
 
         // Boundary rejections
         Check.Throws<ProtocolException>(() => Client110DungeonPackets.DropsN38(0));

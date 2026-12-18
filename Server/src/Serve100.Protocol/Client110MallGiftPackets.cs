@@ -57,7 +57,7 @@ public static class Client110MallGiftPackets
     public const int LegacyItemRowBytes = Client110AssetsPackets.LegacyItemRowBytes;    // 153 (0x99)
     public const int ShopPurchaseTableCount = 6;
     public const int ShopPurchaseCountEmptyBytes = 25;                                  // 1 + 6 * 4
-    public const int LotteryAcceptedNonAvatarBytes = 195;                               // 1 + 2 + 188 + 4
+    public const int LotteryAcceptedNonAvatarBytes = 1 + 2 + ItemRow188Bytes + 4;      // 1 + 2 + 199 + 4
     public const int RandomBoxExpandHeaderBytes = 15;                                   // 1 + 1 + 1 + 2*6
     public const int RandomBoxSingleHeaderBytes = 9;                                    // 1 + 1 + 1 + 2*3
     public const int BattlePassMissionsBytes = 419;                                     // 0x1A3
@@ -70,8 +70,6 @@ public static class Client110MallGiftPackets
     public const int CeraBonusNoticeBytes = 13;                                         // U8 + 3*U32
     public const int BuyCountNoticeBytes = 4;                                           // U32
     public const int PetSatietyNoticeBytes = Client110SocialPackets.PetSatietyNoticeBytes; // 10B
-
-    private static readonly byte[] ZeroItemPadding = new byte[Client110AssetsPackets.ExtensionZeroBytes];
 
     // Expands a 153-byte legacy row or clones an existing 188-byte row into the 110CN 0xBC item row.
     public static byte[] ExpandItemRow188(ReadOnlySpan<byte> row153Or188)
@@ -969,7 +967,7 @@ public static class Client110MallGiftPackets
         }
         if (row153Or188.Length == LegacyItemRowBytes)
         {
-            writer.Raw(row153Or188).Raw(ZeroItemPadding);
+            writer.Raw(Client110AssetsPackets.ExpandItemRow(row153Or188));
             return;
         }
         throw new ProtocolException($"110CN item row must be {LegacyItemRowBytes} or {ItemRow188Bytes} bytes");

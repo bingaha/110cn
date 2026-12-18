@@ -22,11 +22,17 @@ public static class Client110EntryPackets
     public const byte GuideIdCount = 128;                 // Native 0x1442c5e10 / 0x1442c5cf0 bounds: id <= 0x7f
     public const byte MaximumJob = 16;                    // 0..15 legacy jobs + 16 (110CN Archer)
     public const int TownChangeRequestBytes = 25;         // Native 0x3a3f87a / 0x58b92e9 producer
-    public const int Mode0ProfileBytes = 196;             // Native 0x4306452 ReadRaw(0xC4)
-    public const int Mode0PartyFrameOffset = 0x3e;        // Native 0x43075c3 -> 0x14b00135e (U32 main party frame subType==0)
-    public const int Mode0WeaponSkinOffset = 0x6f;        // Native 0x43071e1 -> 0x14b00138f (U32 weapon skin type==4)
-    public const int Mode0FameOffset = 0x8a;              // Native 0x4307f4e -> 0x14b0013aa (U32 adventurer fame)
-    public const int Mode1HeaderBytes = 61;               // Native 0x4304eef ReadRaw(0x3D)
+    // 34.3.5.6: 0x4B0C232 ReadRaw(0xD2). Internal offsets are remapped against the
+    // new Mode0 consumer (0x144B0C1C0..0x144B0DD13); several blocks moved or grew.
+    public const int Mode0ProfileBytes = 210;
+    public const int Mode0ProfileFlagOffset = 0x06;       // legacy raw[7] -> userInfo+0x498
+    public const int Mode0AdventureNameOffset = 0x27;     // legacy 0x29, moved -2
+    public const int Mode0PartyFrameOffset = 0x3c;        // legacy 0x3e, userInfo+0x500
+    public const int Mode0WeaponSkinOffset = 0x7a;        // legacy 0x6f, +0xb
+    public const int Mode0UniqueAvatarActionOffset = 0x85; // legacy 0x7a, userInfo+0x53e
+    public const int Mode0UniqueAvatarKindOffset = 0x86;   // legacy 0x7b
+    public const int Mode0FameOffset = 0x92;              // legacy 0x8a, +8
+    public const int Mode1HeaderBytes = 237;              // 34.3.5.6 0x4B0A9F8 ReadRaw(0xED)
     public const int Mode1MasteryLevelOffset = 0x02;      // Native 0x430562d -> 0x14b0013ea (U32 mastery level)
     public const int Mode1MasteryExperienceOffset = 0x06; // Native 0x4305633 -> 0x14b0013ee (U64 mastery exp)
     public const int Mode1FameOffset = 0x15;              // Native 0x4305bd4 -> 0x14b0013fd (U32 adventurer fame)
@@ -420,6 +426,15 @@ public static class Client110EntryPackets
         {
             writer.Block(ReadOnlySpan<byte>.Empty);
         }
+
+        // 34.3.5.6 worn-item tail (0x1447A5D4B..0x1447A5D98): the client adds two more
+        // optional blocks and two trailing bytes per worn row. The first block above is
+        // the legacy ExtraFlags block; keep the new slots empty/zero for now.
+        writer
+            .Block(ReadOnlySpan<byte>.Empty)
+            .U8(0)
+            .Block(ReadOnlySpan<byte>.Empty)
+            .U8(0);
     }
 
     private static void WriteActorEquippedRunes(PacketWriter writer, IReadOnlyList<uint>? equippedRunes)
@@ -590,27 +605,27 @@ public static class Client110EntryPackets
             throw new ProtocolException("Invalid 110CN Mode0 character projection");
 
         var raw = new byte[Mode0ProfileBytes];
-        raw[7] = 1;
+        raw[Mode0ProfileFlagOffset] = 1;
         if (character.AdventureName is { } adventureName)
         {
             byte[] adv = CharacterEncoding.GetBytes(adventureName);
-            if (adv.Length is > 0 and <= 16) adv.CopyTo(raw, 41);
+            if (adv.Length is > 0 and <= 16) adv.CopyTo(raw, Mode0AdventureNameOffset);
         }
         if (character.PartyFrameId != 0)
             BinaryPrimitives.WriteUInt32LittleEndian(raw.AsSpan(Mode0PartyFrameOffset, 4), character.PartyFrameId);
         if (character.WeaponSkinId != 0)
             BinaryPrimitives.WriteUInt32LittleEndian(raw.AsSpan(Mode0WeaponSkinOffset, 4), character.WeaponSkinId);
-        // 0x4307823/0x4307845 -> userInfo+0x527/0x528. Kind 0 is a real set, -1 means absent.
+        // 34.3.5.6 0x144B0D502/0x144B0D524 -> userInfo+0x53e/0x53f. Kind 0 is a real set, -1 means absent.
         if (character.UniqueAvatarAction is { Action: < 1 or > 3 } or { Kind: > 42 })
             throw new ProtocolException("Invalid 110CN unique avatar state");
-        raw[0x7a] = character.UniqueAvatarAction?.Action ?? 0;
-        raw[0x7b] = character.UniqueAvatarAction?.Kind ?? byte.MaxValue;
+        raw[Mode0UniqueAvatarActionOffset] = character.UniqueAvatarAction?.Action ?? 0;
+        raw[Mode0UniqueAvatarKindOffset] = character.UniqueAvatarAction?.Kind ?? byte.MaxValue;
         BinaryPrimitives.WriteUInt32LittleEndian(raw.AsSpan(Mode0FameOffset, 4), character.Fame);
 
         var worn = Equipment(character);
         var writer = new PacketWriter(1024 + worn.Count * 80)
             .U8(0).U16(1).U8(character.ServerGroup).U8(character.Channel)
-            .Raw(raw)                                             // 0x4306452 ReadRaw(196)
+            .Raw(raw)                                             // 34.3.5.6 ReadRaw(210, 0xD2)
             .U16(character.Id)                                    // 0x430647d ReadU16
             .Block(LocalEntryPackets.EncodeCharacterName(character.Name)) // 0x4306523 ReadDSTR
             .U8(character.Job).U8(character.GrowType).U8(character.Level).U8(0).U8(0) // 0x430654c..66e4
@@ -890,27 +905,51 @@ public static class Client110EntryPackets
         catch (DecoderFallbackException) { return string.Empty; }
     }
 
-    // Native C5 producers: 12B standard (0x6f0b90 ordinary / 0x2eaeeb0 event create, may carry 1..7 zero bytes of 8B cipher-block padding => 12..19B)
-    // or 9B variant (0x420660); job <= 16 includes 110CN Archer.
-    // 12B+ options layout: [0..5]=0, [6]=0xFF, [7]=0, [8]=growType(0..5), [9]=eventCreateMode(0=ordinary, 1=Event368, 2=Event851+368), [10..]=0.
+    // Native C5 producers: legacy 12B standard (0x6f0b90 ordinary / 0x2eaeeb0 event create, may carry 1..7 zero bytes of 8B cipher-block padding => 12..19B),
+    // legacy 9B variant (0x420660), or 34.3.5.6 10B standard (with 0..7 zero padding => 10..17B).
+    // Legacy layout: [0..5]=0, [6]=0xFF, [7]=0, [8]=growType(0..5), [9]=eventCreateMode(0=ordinary, 1=Event368, 2=Event851+368), [10..]=0.
+    // 34.3.5.6 layout: [0..3]=0, [4]=0xFF, [5]=0, [6]=growType(0..5), [7]=eventCreateMode(0..2), [8..]=0.
     public static bool IsSupportedCreateOptions(byte job, ReadOnlySpan<byte> options)
     {
         if (LocalEntryPackets.IsSupportedCreateOptions(job, options)) return true;
-        return job <= MaximumJob && (
-            options.IsEmpty
-            || options.Length is >= 12 and <= 19 && options[..8].SequenceEqual(new byte[] { 0, 0, 0, 0, 0, 0, 255, 0 })
-                && options[8] <= 5 && options[9] <= 2 && options[10..].IndexOfAnyExcept((byte)0) < 0
-            || options.Length == 9
-                && options[3] == 0 && options[4] == 0 && options[5] == 255
-                && options[6] == 0 && options[7] == 0 && options[8] == 0);
+        return job <= MaximumJob && TryReadCreateOptionFields(options, out _, out _);
+    }
+
+    private static bool TryReadCreateOptionFields(ReadOnlySpan<byte> options, out byte growType, out byte eventMode)
+    {
+        growType = 0;
+        eventMode = 0;
+        if (options.IsEmpty) return true;
+        if (options.Length is >= 10 and <= 17
+            && options[..4].SequenceEqual(new byte[] { 0, 0, 0, 0 })
+            && options[4] == 255 && options[5] == 0
+            && options[6] <= 5 && options[7] <= 2
+            && options[8..].IndexOfAnyExcept((byte)0) < 0)
+        {
+            growType = options[6];
+            eventMode = options[7];
+            return true;
+        }
+        if (options.Length is >= 12 and <= 19
+            && options[..8].SequenceEqual(new byte[] { 0, 0, 0, 0, 0, 0, 255, 0 })
+            && options[8] <= 5 && options[9] <= 2
+            && options[10..].IndexOfAnyExcept((byte)0) < 0)
+        {
+            growType = options[8];
+            eventMode = options[9];
+            return true;
+        }
+        return options.Length == 9
+            && options[3] == 0 && options[4] == 0 && options[5] == 255
+            && options[6] == 0 && options[7] == 0 && options[8] == 0;
     }
 
     public static byte ReadCreateGrowType(byte job, ReadOnlySpan<byte> options)
     {
         if (LocalEntryPackets.IsSupportedCreateOptions(job, options))
             return LocalEntryPackets.ReadCreateGrowType(job, options);
-        if (IsSupportedCreateOptions(job, options))
-            return options.Length >= 12 ? options[8] : (byte)0;
+        if (job <= MaximumJob && TryReadCreateOptionFields(options, out byte growType, out _))
+            return growType;
         throw new ProtocolException("Unsupported 110CN character creation options");
     }
 
@@ -918,7 +957,8 @@ public static class Client110EntryPackets
     {
         if (!IsSupportedCreateOptions(job, options))
             throw new ProtocolException("Unsupported 110CN character creation options");
-        return options.Length >= 12 ? options[9] : (byte)0;
+        TryReadCreateOptionFields(options, out _, out byte eventMode);
+        return eventMode;
     }
 
     // Native C36 producers (0x3a3f87a / 0x58b92e9):

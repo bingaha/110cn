@@ -377,7 +377,7 @@ public static partial class Client110HostM4Tests
         var goldDrop = host.Run.GroundDrops.Values.Single(d => d.Reward.IsGold);
         var itemDrop = host.Run.GroundDrops.Values.Single(d => !d.Reward.IsGold);
 
-        // 1) Pick up stackable item (20B C43 using 110CN low-16-bit wire ObjectKey = SceneSlot) -> ACK43 [1] + N39 (19B) + N14 (3 + 188 = 191B)
+        // 1) Pick up stackable item (20B C43 using 110CN low-16-bit wire ObjectKey = SceneSlot) -> ACK43 [1] + N39 (19B) + N14 (3 + Client110AssetsPackets.ItemRowBytes = 191B)
         var (itemRes, itemSent) = await host.SendAsync(43, BuildPickup20(itemDrop.SceneSlot), seq: 11);
         Check.Equal("LocalDungeonPickupAccepted", itemRes.Outcome);
         Check.True(itemSent.Select(p => (p.Class, p.Opcode)).SequenceEqual(new (byte, ushort)[]
@@ -389,15 +389,15 @@ public static partial class Client110HostM4Tests
         Check.Equal((uint)itemDrop.SceneSlot, BinaryPrimitives.ReadUInt32LittleEndian(itemSent[1].Body.AsSpan(0, 4)));
 
         var itemN14 = itemSent[2].Body;
-        Check.Equal(3 + 188, itemN14.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, itemN14.Length);
         Check.Equal((byte)0, itemN14[0]);
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(itemN14.AsSpan(1, 2)));
         Check.Equal((ushort)121, BinaryPrimitives.ReadUInt16LittleEndian(itemN14.AsSpan(3, 2)));    // Slot 121
         Check.Equal(121u, BinaryPrimitives.ReadUInt32LittleEndian(itemN14.AsSpan(5, 4)));           // TemplateId 121
         Check.Equal(4u, BinaryPrimitives.ReadUInt32LittleEndian(itemN14.AsSpan(9, 4)));             // Stack count 4
-        Check.True(itemN14.AsSpan(3 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "188B item tail 35B must be zero");
+        Check.True(itemN14.AsSpan(3 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "188B item tail 35B must be zero");
 
-        // 2) Pick up gold (20B C43) -> ACK43 [1] + N39 (55B) + N14 (3 + 188 = 191B wallet row)
+        // 2) Pick up gold (20B C43) -> ACK43 [1] + N39 (55B) + N14 (3 + Client110AssetsPackets.ItemRowBytes = 191B wallet row)
         var (goldRes, goldSent) = await host.SendAsync(43, BuildPickup20(goldDrop.ObjectKey), seq: 12);
         Check.Equal("LocalDungeonPickupAccepted", goldRes.Outcome);
         Check.True(goldSent.Select(p => (p.Class, p.Opcode)).SequenceEqual(new (byte, ushort)[]
@@ -408,7 +408,7 @@ public static partial class Client110HostM4Tests
         Check.Equal(55, goldSent[1].Body.Length);
 
         var goldN14 = goldSent[2].Body;
-        Check.Equal(3 + 188, goldN14.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, goldN14.Length);
         Check.Equal((byte)0, goldN14[0]);
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(goldN14.AsSpan(1, 2)));
         Check.Equal((ushort)0, BinaryPrimitives.ReadUInt16LittleEndian(goldN14.AsSpan(3, 2))); // Gold slot 0
@@ -693,16 +693,16 @@ public static partial class Client110HostM4Tests
         Check.Equal("LocalDungeonSettlementLayout", c70Res.Outcome);
         Check.Equal(17, c70Sent.Single(p => p.Class == 1 && p.Opcode == 70).Body.Length);
 
-        // 4) C71 free card -> ACK71 (33B) + 188B-row N14 (gold wallet row + material item row = 3 + 2*188 = 379B)
+        // 4) C71 free card -> ACK71 (33B) + 188B-row N14 (gold wallet row + material item row = 3 + 2*Client110AssetsPackets.ItemRowBytes = 379B)
         var (c71Res, c71Sent) = await host.SendAsync(71, [0, 0], seq: 18);
         Check.Equal("LocalDungeonSettlementFreeCard", c71Res.Outcome);
         Check.Equal(33, c71Sent.Single(p => p.Class == 1 && p.Opcode == 71).Body.Length);
         var cardN14 = c71Sent.Single(p => p.Class == 0 && p.Opcode == 14).Body;
-        Check.Equal(3 + 2 * 188, cardN14.Length);
+        Check.Equal(3 + 2 * Client110AssetsPackets.ItemRowBytes, cardN14.Length);
         Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(cardN14.AsSpan(1, 2)));
         Check.Equal(5000u, BinaryPrimitives.ReadUInt32LittleEndian(cardN14.AsSpan(3 + 6, 4))); // Gold row
-        Check.Equal(121u, BinaryPrimitives.ReadUInt32LittleEndian(cardN14.AsSpan(3 + 188 + 2, 4)));
-        Check.Equal(2u, BinaryPrimitives.ReadUInt32LittleEndian(cardN14.AsSpan(3 + 188 + 6, 4)));
+        Check.Equal(121u, BinaryPrimitives.ReadUInt32LittleEndian(cardN14.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 2, 4)));
+        Check.Equal(2u, BinaryPrimitives.ReadUInt32LittleEndian(cardN14.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 6, 4)));
 
         // 5) C72 option=0 (3B [1, 0, 1]) retry -> N36 (11B) + ACK72 (3B) + N23 (16B) + N24 (19B), unchanged bag
         var (retryExitRes, retryExitSent) = await host.SendAsync(72, [1, 0, 1], seq: 19);
@@ -742,7 +742,7 @@ public static partial class Client110HostM4Tests
         var (_, recoverySent) = await host.SendAsync(35, BuildPositionBody(84, 249, 5), seq: 30);
         Check.Equal(2, recoverySent.Count(p => p.Class == 0 && p.Opcode == 2)); // Mode 0 + Mode 1
         Check.True(!recoverySent.Any(p => p.Class == 0 && p.Opcode == 13), "C35 return confirmation must not rebuild the bag a second time");
-        Check.Equal(3 + 15 * 188, recoverySent.Single(p => p.Class == 0 && p.Opcode == 14).Body.Length);
+        Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, recoverySent.Single(p => p.Class == 0 && p.Opcode == 14).Body.Length);
         Check.True(recoverySent.Any(p => p.Class == 0 && p.Opcode == Client110QuestPackets.ActiveQuestsOpcode), "C35 recovery must emit 110CN N561");
         Check.True(recoverySent.Any(p => p.Class == 0 && p.Opcode == Client110QuestPackets.ClearedQuestsOpcode), "C35 recovery must emit 110CN N342");
         Check.True(recoverySent.Any(p => p.Class == 0 && p.Opcode == 120), "C35 recovery must emit N120");

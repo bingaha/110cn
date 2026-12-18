@@ -139,13 +139,13 @@ public static class Client110HostM6Tests
 
         // 188B special containers: list=1, 7, 45, 46 + N105 + 10B N103
         var n13List1 = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 1);
-        Check.Equal(5 + 188 + (4 + 4) + (4 + 2) + 4, n13List1.Body.Length);
+        Check.Equal(5 + Client110AssetsPackets.ItemRowBytes + (4 + 4) + (4 + 2) + 4, n13List1.Body.Length);
         var n13List7 = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 7);
-        Check.Equal(3 + 188, n13List7.Body.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, n13List7.Body.Length);
         var n13List45 = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 45);
-        Check.Equal(3 + 188, n13List45.Body.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, n13List45.Body.Length);
         var n13List46 = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 46);
-        Check.Equal(3 + 188, n13List46.Body.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, n13List46.Body.Length);
         Check.True(harness.Sent.Any(p => p.Class == 0 && p.Opcode == Client110MallGiftPackets.CreaturesNoticeOpcode));
         var n103 = harness.Sent.Single(p => p.Class == 0 && p.Opcode == Client110MallGiftPackets.PetSatietyNoticeOpcode);
         Check.Equal(10, n103.Body.Length);
@@ -251,7 +251,7 @@ public static class Client110HostM6Tests
         var n14 = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 0);
         ushort count = BinaryPrimitives.ReadUInt16LittleEndian(n14.Body.AsSpan(1, 2));
         Check.True(count >= 1, "C64 cash buy must emit non-empty 188B N14 ordinary bag delta");
-        Check.Equal(3 + count * 188, n14.Body.Length);
+        Check.Equal(3 + count * Client110AssetsPackets.ItemRowBytes, n14.Body.Length);
     }
 
     private static async Task ShopPurchaseCountC707SixTablesRealAndEmpty()
@@ -356,12 +356,12 @@ public static class Client110HostM6Tests
         // Must refresh ordinary bag (188B N14 list=0), 188B avatar bag (list=1), 188B pet bag (list=7), N105, and 10B N103 without redundant N488 popup.
         var n14Gift = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 0);
         ushort giftDeltaCount = BinaryPrimitives.ReadUInt16LittleEndian(n14Gift.Body.AsSpan(1, 2));
-        Check.Equal(3 + giftDeltaCount * 188, n14Gift.Body.Length);
+        Check.Equal(3 + giftDeltaCount * Client110AssetsPackets.ItemRowBytes, n14Gift.Body.Length);
         Check.True(!harness.Sent.Any(p => p.Class == 0 && p.Opcode == 488));
         var avatarBag = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 1);
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(avatarBag.Body.AsSpan(3, 2)));
         var petBag = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 7);
-        Check.Equal(3 + 188, petBag.Body.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, petBag.Body.Length);
         Check.True(harness.Sent.Any(p => p.Class == 0 && p.Opcode == 105));
         var satiety = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 103);
         Check.Equal(10, satiety.Body.Length);
@@ -377,7 +377,7 @@ public static class Client110HostM6Tests
         Check.Equal(FateRewardTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(fateAck.Body.AsSpan(19, 4)));
         Check.Equal(10u, BinaryPrimitives.ReadUInt32LittleEndian(fateAck.Body.AsSpan(23, 4)));
         var list45 = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 45);
-        Check.Equal(3 + 188, list45.Body.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, list45.Body.Length);
     }
 
     private static async Task LotteryC27AndRandomBoxesC1122C208Emit188BRows()
@@ -399,39 +399,39 @@ public static class Client110HostM6Tests
         Check.Equal(Client110MallGiftPackets.LotteryAcceptedNonAvatarBytes, ack27.Body.Length); // 195B
         Check.Equal((byte)1, ack27.Body[0]);
         Check.Equal((ushort)65, BinaryPrimitives.ReadUInt16LittleEndian(ack27.Body.AsSpan(1, 2)));
-        Check.True(ack27.Body.AsSpan(3 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "188B row extension tail must be zero");
-        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(ack27.Body.AsSpan(191, 4)));
+        Check.True(ack27.Body.AsSpan(3 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "188B row extension tail must be zero");
+        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(ack27.Body.AsSpan(3 + Client110AssetsPackets.ItemRowBytes, 4)));
 
         // 2) C27 rune/talisman box branch -> 195B ACK 27 + 188B list=46 + 188B N14 worn
         harness.ClearSent();
         byte[] c27Rune = new PacketWriter(4).U16(0).U16(66).Bytes();
         var res27Rune = await harness.DispatchAsync(Client110MallGiftPackets.LotteryOpcode, c27Rune, seq: 51);
         Check.Equal("Client110RuneGiftPackageOpened", res27Rune.Outcome);
-        Check.Equal(195, harness.Sent.Single(p => p.Class == 1 && p.Opcode == 27).Body.Length);
+        Check.Equal(Client110MallGiftPackets.LotteryAcceptedNonAvatarBytes, harness.Sent.Single(p => p.Class == 1 && p.Opcode == 27).Body.Length);
         var n13Rune = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 46);
-        Check.Equal(3 + 188, n13Rune.Body.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, n13Rune.Body.Length);
         var n14Rune = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 3);
-        Check.Equal(3 + 3 * 188, n14Rune.Body.Length);
+        Check.Equal(3 + 3 * Client110AssetsPackets.ItemRowBytes, n14Rune.Body.Length);
 
-        // 3) C1122 random box batch (15B padded to 16B, slot 2 BS=16) -> 15 + 188 * 2 = 391B ACK 1122
+        // 3) C1122 random box batch (15B padded to 16B, slot 2 BS=16) -> 15 + Client110AssetsPackets.ItemRowBytes * 2 = 391B ACK 1122
         harness.ClearSent();
         byte[] c1122Padded = new byte[16];
         new PacketWriter(15).U8(0).U16(67).U32(5000010u).U16(68).U32(5000011u).U16(2).Bytes().CopyTo(c1122Padded, 0);
         var res1122 = await harness.DispatchAsync(Client110MallGiftPackets.RandomBoxExpandOpcode, c1122Padded, seq: 52);
         Check.Equal("Client110RandomBoxOpened", res1122.Outcome);
         var ack1122 = harness.Sent.Single(p => p.Class == 1 && p.Opcode == 1122);
-        Check.Equal(15 + 2 * 188, ack1122.Body.Length);
+        Check.Equal(15 + 2 * Client110AssetsPackets.ItemRowBytes, ack1122.Body.Length);
         Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(ack1122.Body.AsSpan(3, 2))); // openedCount
         Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(ack1122.Body.AsSpan(9, 2))); // normalCount
 
-        // 4) C208 single random box (5B padded to 16B, slot 12 BS=16) -> 9 + 188 * 1 = 197B ACK 208
+        // 4) C208 single random box (5B padded to 16B, slot 12 BS=16) -> 9 + Client110AssetsPackets.ItemRowBytes * 1 = 197B ACK 208
         harness.ClearSent();
         byte[] c208Padded = new byte[16];
         new PacketWriter(5).U8(0).U16(67).U16(68).Bytes().CopyTo(c208Padded, 0);
         var res208 = await harness.DispatchAsync(Client110MallGiftPackets.RandomBoxSingleOpcode, c208Padded, seq: 53);
         Check.Equal("Client110RandomBoxSingleOpened", res208.Outcome);
         var ack208 = harness.Sent.Single(p => p.Class == 1 && p.Opcode == 208);
-        Check.Equal(9 + 188, ack208.Body.Length);
+        Check.Equal(9 + Client110AssetsPackets.ItemRowBytes, ack208.Body.Length);
         Check.Equal((ushort)67, BinaryPrimitives.ReadUInt16LittleEndian(ack208.Body.AsSpan(3, 2)));
         Check.Equal((ushort)68, BinaryPrimitives.ReadUInt16LittleEndian(ack208.Body.AsSpan(5, 2)));
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(ack208.Body.AsSpan(7, 2)));
@@ -537,12 +537,12 @@ public static class Client110HostM6Tests
         var r393 = await harness.DispatchAsync(393, c393, seq: 68);
         Check.Equal("Client110MagicSealMagicSealRemoved", r393.Outcome);
         var n14Seal = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 0);
-        Check.Equal(3 + 2 * 188, n14Seal.Body.Length);
+        Check.Equal(3 + 2 * Client110AssetsPackets.ItemRowBytes, n14Seal.Body.Length);
         Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(n14Seal.Body.AsSpan(1, 2)));
         Check.Equal((ushort)0, BinaryPrimitives.ReadUInt16LittleEndian(n14Seal.Body.AsSpan(3, 2)));
         Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(n14Seal.Body.AsSpan(5, 4)));
         Check.Equal(14_250_000u, BinaryPrimitives.ReadUInt32LittleEndian(n14Seal.Body.AsSpan(9, 4)));
-        Check.Equal((ushort)9, BinaryPrimitives.ReadUInt16LittleEndian(n14Seal.Body.AsSpan(3 + 188, 2)));
+        Check.Equal((ushort)9, BinaryPrimitives.ReadUInt16LittleEndian(n14Seal.Body.AsSpan(3 + Client110AssetsPackets.ItemRowBytes, 2)));
         Check.Bytes([1], harness.Sent.Single(p => p.Class == 1 && p.Opcode == 393).Body);
 
         // C217 in 110CN DNF.exe is PACKET_ERROR_REPORT (U8 class + U16 opcode), never repair -> silent observe, no reply
@@ -636,7 +636,7 @@ public static class Client110HostM6Tests
 
     private static Task SpecialContainerPacketsN13List1_7_45_46ByteLayout()
     {
-        // 1) N13 list=1 AvatarBag188: U8(1) + U16(exp=8) + U16(1) + Raw(188) + LenBytes(sockets) + LenBytes(colors) + U32(option)
+        // 1) N13 list=1 AvatarBag188: U8(1) + U16(exp=8) + U16(1) + Raw(Client110AssetsPackets.ItemRowBytes) + LenBytes(sockets) + LenBytes(colors) + U32(option)
         byte[] avatarCore = new byte[153];
         var avatarView = new LocalSpecialItemView(
             Slot: 2,
@@ -650,37 +650,37 @@ public static class Client110HostM6Tests
         Check.Equal((byte)1, r1.U8());
         Check.Equal((ushort)8, r1.U16());
         Check.Equal((ushort)1, r1.U16());
-        var row188 = r1.Raw(188);
+        var row188 = r1.Raw(Client110AssetsPackets.ItemRowBytes);
         Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(row188.Slice(0, 2)));
         Check.Equal(1100005u, BinaryPrimitives.ReadUInt32LittleEndian(row188.Slice(2, 4)));
-        Check.True(row188.Slice(153, 35).IndexOfAnyExcept((byte)0) < 0, "Avatar 188B extension bytes must be zero");
+        Check.True(row188.Slice(153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "Avatar 188B extension bytes must be zero");
         // Strictly preserve LenBytes(sockets) + LenBytes(colors) + U32(option) tail order
         Check.Bytes([0xAA, 0xBB, 0xCC], r1.Block(30).ToArray());
         Check.Bytes([0x11, 0x22], r1.Block(4).ToArray());
         Check.Equal(0x12345678u, r1.U32());
         r1.End();
 
-        // 2) N13 list=7 PetBag188: 1 pet + 1 supply = 3 + 2 * 188 = 379B
+        // 2) N13 list=7 PetBag188: 1 pet + 1 supply = 3 + 2 * Client110AssetsPackets.ItemRowBytes = 379B
         var petView = LocalSpecialAssetsModule.ItemView(Harness.MakePet(slot: 3, templateId: 6000002u, serial: 9001u, satiety: 90));
         var supplyView = new LocalBagItemView(Slot: 216, TemplateId: 6000900u, CountOrQuality: 10u, Durability: 0, Raw119: new byte[119], Equipment: false);
         byte[] list7 = Client110MallGiftPackets.PetBag188([petView], [supplyView]);
-        Check.Equal(3 + 2 * 188, list7.Length);
+        Check.Equal(3 + 2 * Client110AssetsPackets.ItemRowBytes, list7.Length);
         Check.Equal((byte)7, list7[0]);
         Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(list7.AsSpan(1, 2)));
         Check.Equal(6000002u, BinaryPrimitives.ReadUInt32LittleEndian(list7.AsSpan(3 + 2, 4)));
-        Check.Equal(6000900u, BinaryPrimitives.ReadUInt32LittleEndian(list7.AsSpan(3 + 188 + 2, 4)));
+        Check.Equal(6000900u, BinaryPrimitives.ReadUInt32LittleEndian(list7.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 2, 4)));
 
-        // 3) N13 list=45 PublicCargo188: 1 stackable = 3 + 188 = 191B
+        // 3) N13 list=45 PublicCargo188: 1 stackable = 3 + Client110AssetsPackets.ItemRowBytes = 191B
         var commonView = new LocalBagItemView(Slot: 0, TemplateId: FateRewardTemplateId, CountOrQuality: 99u, Durability: 0, Raw119: new byte[119], Equipment: false);
         byte[] list45 = Client110MallGiftPackets.PublicCargo188([commonView]);
-        Check.Equal(3 + 188, list45.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, list45.Length);
         Check.Equal((byte)45, list45[0]);
         Check.Equal(FateRewardTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(list45.AsSpan(3 + 2, 4)));
 
-        // 4) N13 list=46 RuneBag188: 1 talisman = 3 + 188 = 191B
+        // 4) N13 list=46 RuneBag188: 1 talisman = 3 + Client110AssetsPackets.ItemRowBytes = 191B
         var runeView = LocalSpecialAssetsModule.ItemView(Harness.MakeRune(slot: 5, templateId: 7000002u));
         byte[] list46 = Client110MallGiftPackets.RuneBag188([runeView]);
-        Check.Equal(3 + 188, list46.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, list46.Length);
         Check.Equal((byte)46, list46[0]);
         Check.Equal(7000002u, BinaryPrimitives.ReadUInt32LittleEndian(list46.AsSpan(3 + 2, 4)));
 
@@ -1485,8 +1485,8 @@ public static class Client110HostM6Tests
         var equippedChar = bareChar with { Worn = [wornWeapon] };
         byte[] bareMode1 = Client110EntryPackets.Mode1(bareChar);
         byte[] equippedMode1 = Client110EntryPackets.Mode1(equippedChar);
-        // Header before wornCount: 5 + 61 + 2 + 8 + 4 + 92 + 1 = 173 bytes.
-        const int wornCountOffset = 173;
+        // Header before wornCount: 5 + 237 (34.3.5.6) + 2 + 8 + 4 + 92 + 1 = 349 bytes.
+        int wornCountOffset = 5 + Client110EntryPackets.Mode1HeaderBytes + 2 + 8 + 4 + 92 + 1;
         Check.Equal((byte)0, bareMode1[wornCountOffset]);
         Check.Equal((byte)1, equippedMode1[wornCountOffset]);
         Check.Equal((byte)12, equippedMode1[wornCountOffset + 1]);
@@ -1495,8 +1495,8 @@ public static class Client110HostM6Tests
         Check.Equal((byte)10, equippedMode1[wornCountOffset + 10]);
         Check.Equal((ushort)35, BinaryPrimitives.ReadUInt16LittleEndian(equippedMode1.AsSpan(wornCountOffset + 11, 2)));
         // Ordinary non-avatar Mode1 item length (no sockets/colors/magic seal/late blocks):
-        // 40 + 1 + 8 + 10 + 51 = 110 bytes.
-        Check.Equal(bareMode1.Length + 110, equippedMode1.Length);
+        // 40 + 1 + 8 + 10 + 51 + 10 (34.3.5.6 two extra optional blocks and two U8) = 120 bytes.
+        Check.Equal(bareMode1.Length + 120, equippedMode1.Length);
 
         // 110CN wire fixed-expiration extension (2037-12-31 23:59:59 UTC+8 = 2145887999).
         bool prevDisable = LocalFixedExpirationPolicy.DisableFixedExpirations;

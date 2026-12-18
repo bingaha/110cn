@@ -9,7 +9,7 @@ public static class LocalChannelInformationPackets
     public const ushort Opcode=1;
     public const int CodecMaterialLength=334;
     public const ulong Client100CmdPacketCount=1931,Client100NotiPacketCount=2120;
-    public const ulong Client110CmdPacketCount=2162,Client110NotiPacketCount=2474;
+    public const ulong Client110CmdPacketCount=2236,Client110NotiPacketCount=2574;
 
     public static byte[] Create(ushort channelId,long unixSeconds,ReadOnlySpan<byte> codecMaterial,string? displayName=null,
         IReadOnlyList<string>? identifyAddresses=null,ushort identifyPrimaryPort=0,ushort identifySecondaryPort=0,byte serverGroup=0,

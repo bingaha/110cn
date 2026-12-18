@@ -61,7 +61,7 @@ internal static class Client110GrowthSupportTests
         Check.Equal((byte)1, n1589On[6]); // achieved
         Check.Equal((byte)1, n1589On[7]); // claimed
 
-        // N2100 subType=3 (角色列表) 与 subType=0 (严格 809B)
+        // N2100 subType=3 (角色列表) 与 subType=0 (34.3.5.6 严格 1209B，100 × 12B)
         byte[] n2100Chars = Client110GrowthSupportPackets.SongOfBladeCharactersNotice2100(
             [new(0, 1001, false, "Slayer"), new(1, 1002, true, "Priest")]);
         Check.Equal(3, BinaryPrimitives.ReadInt32LittleEndian(n2100Chars.AsSpan(0, 4)));
@@ -76,17 +76,17 @@ internal static class Client110GrowthSupportTests
             [23] = new(4, 0)
         };
         byte[] n2100Prog = Client110GrowthSupportPackets.SongOfBladeProgressNotice2100(5, slots, completedFlag: true);
-        Check.Equal(809, n2100Prog.Length);
+        Check.Equal(1209, n2100Prog.Length);
         Check.Equal(0, BinaryPrimitives.ReadInt32LittleEndian(n2100Prog.AsSpan(0, 4)));
         Check.Equal(5, BinaryPrimitives.ReadInt32LittleEndian(n2100Prog.AsSpan(4, 4)));
         Check.Equal(35000, BinaryPrimitives.ReadInt32LittleEndian(n2100Prog.AsSpan(8, 4)));
         Check.Equal((byte)1, n2100Prog[12]);
-        Check.Equal(4, BinaryPrimitives.ReadInt32LittleEndian(n2100Prog.AsSpan(8 + 23 * 8, 4)));
-        Check.Equal((byte)1, n2100Prog[808]);
+        Check.Equal(4, BinaryPrimitives.ReadInt32LittleEndian(n2100Prog.AsSpan(8 + 23 * 12, 4)));
+        Check.Equal((byte)1, n2100Prog[1208]);
 
-        // N2214 严格 256B
+        // N2214 严格 260B (34.3.5.6 ReadRaw(0x104))
         byte[] n2214 = Client110GrowthSupportPackets.NewRoadmapInfoNotice2214(new Dictionary<int, int> { [0] = 1, [30] = 3 });
-        Check.Equal(256, n2214.Length);
+        Check.Equal(260, n2214.Length);
         Check.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(n2214.AsSpan(0, 4)));
         Check.Equal(3, BinaryPrimitives.ReadInt32LittleEndian(n2214.AsSpan(30 * 4, 4)));
 

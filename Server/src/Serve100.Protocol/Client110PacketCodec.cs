@@ -934,8 +934,9 @@ public static class Client110PacketCodec
     private static int? TryCreateCharacterLength(ReadOnlySpan<byte> body, int blockSize)
     {
         if (TryDynamicStringLength(body, 1, 30) is not int afterName) return null;
-        // Native 110CN C5 sends 12-byte options (0x6f0b90 ordinary / 0x2eaeeb0 event create) or 9-byte variant (0x420660).
-        foreach (int optLen in new[] { 12, 9 })
+        // Legacy 110CN C5 sends 12B options (0x6f0b90 ordinary / 0x2eaeeb0 event create) or 9B variant (0x420660).
+        // 34.3.5.6 sends a 10B standard layout (shifted two bytes earlier, FF at options[4]).
+        foreach (int optLen in new[] { 12, 10, 9 })
         {
             int candidate = afterName + optLen;
             int pad = body.Length - candidate;

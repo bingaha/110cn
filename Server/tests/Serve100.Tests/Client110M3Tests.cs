@@ -202,7 +202,7 @@ internal static class Client110M3Tests
         Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(ackFrom153.AsSpan(9)));
         Check.Equal(888u, BinaryPrimitives.ReadUInt32LittleEndian(ackFrom153.AsSpan(13)));
         Check.True(ackFrom153.AsSpan(17, 153).SequenceEqual(row153), "first 153B of ACK 21 item must match");
-        Check.True(ackFrom153.AsSpan(17 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "trailing 35B of padded item must be zero");
+        Check.True(ackFrom153.AsSpan(17 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "trailing 35B of padded item must be zero");
         Check.Equal((byte)0, ackFrom153[205]);
 
         // Gold above signed int32 clamps via LocalCommercePackets.GoldView
@@ -274,7 +274,7 @@ internal static class Client110M3Tests
         Check.True(listBody.AsSpan(5, 188).SequenceEqual(rowA));
         Check.Equal(9800u, BinaryPrimitives.ReadUInt32LittleEndian(listBody.AsSpan(193)));
         Check.True(listBody.AsSpan(197, 153).SequenceEqual(rowB153));
-        Check.True(listBody.AsSpan(197 + 153, 35).IndexOfAnyExcept((byte)0) < 0);
+        Check.True(listBody.AsSpan(197 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0);
 
         // NOTI 292 rejections
         Check.Throws<ProtocolException>(() => Client110CommercePackets.RepurchaseList([(100u, new byte[100])]));

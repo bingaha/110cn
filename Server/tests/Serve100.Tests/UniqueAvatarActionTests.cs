@@ -134,11 +134,12 @@ internal static class UniqueAvatarActionTests
         Check.Equal((byte)1,LocalUniqueAvatarActionPackets.Read(Request(0),client110:true));
         var c=new LocalCharacterView(7,"Actor",0,1,0,0,new byte[92],false){Fame=123456,WeaponSkinId=333};
         var normal=Client110EntryPackets.Mode0(c);
-        Check.Bytes([0,255],normal.AsSpan(5+0x7a,2).ToArray());
+        Check.Bytes([0,255],normal.AsSpan(5+Client110EntryPackets.Mode0UniqueAvatarActionOffset,2).ToArray());
         foreach(byte kind in new byte[]{0,14,28,42})foreach(byte action in new byte[]{1,2,3})
         {
             var expected=normal.ToArray();
-            expected[5+0x7a]=action;expected[5+0x7b]=kind;
+            expected[5+Client110EntryPackets.Mode0UniqueAvatarActionOffset]=action;
+            expected[5+Client110EntryPackets.Mode0UniqueAvatarKindOffset]=kind;
             Check.Bytes(expected,Client110EntryPackets.Mode0(c with {UniqueAvatarAction=new(action,kind)}));
         }
         Check.Throws<ProtocolException>(()=>Client110EntryPackets.Mode0(c with {UniqueAvatarAction=new(2,43)}));
@@ -228,7 +229,7 @@ internal static class UniqueAvatarActionTests
                 TransportKind.Game,PacketDirection.ClientToServer);
             await handlers[op].HandleAsync(packet,source,default);
         }
-        static byte[] Fields(byte[] body)=>body.AsSpan(5+0x7a,2).ToArray();
+            static byte[] Fields(byte[] body)=>body.AsSpan(5+Client110EntryPackets.Mode0UniqueAvatarActionOffset,2).ToArray();
         void CheckBoth(byte action,byte kind)
         {
             var frame=self.Single(p=>p.Class==0&&p.Opcode==2&&p.Body[0]==0);

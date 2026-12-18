@@ -563,6 +563,21 @@ internal static partial class EquipmentCraftResourceTests
             Check.Throws<InvalidDataException>(()=>rules.Quote(equipment,0));
         Check.Throws<InvalidDataException>(()=>rules.Quote(Equipment(),31));
         Check.Equal(0,rules.Quote(Equipment(grade:1),10).DestroyRewards.Count);
+        var c110Text=UpgradeText()
+            .Replace("1 1 1 1 1.3 1 1 1","1 1 1 1 1.3 1 1 1 1.5")
+            .Replace("1 1 1 1 1.4 1 1 1","1 1 1 1 1.4 1 1 1 1.6")
+            .Replace("[upgrade failed bonus weight by rarity]\n`epic` 1.42","[upgrade failed bonus weight by rarity]\n`epic` 1.42 `primeval` 2")
+            .Replace("[correction grade by rarity]\n`epic` 1","[correction grade by rarity]\n`epic` 1 `primeval` 2");
+        var c110=LocalEquipmentCraftCatalog.ParseUpgradeRules(c110Text,"normal","synthetic-normal-110",isClient110:true);
+        Check.True(c110.Quote(Equipment(rarity:8,level:100,grade:50),0).Gold>0);
+        var forged=LocalEquipmentCraftCatalog.ParseForgeRules(ForgeText()
+            .Replace("0.4 0.7 1 1.25 1.4 1.1 1.3 1.4","0.4 0.7 1 1.25 1.4 1.1 1.3 1.4 1.4")
+            .Replace("0.4 0.7 1 1.4 1.4 1.1 1.4 1.4\n","0.4 0.7 1 1.4 1.4 1.1 1.4 1.4 1.4\n"),"synthetic-forge-110",isClient110:true);
+        Check.Equal(9,forged.Rarity.Length);
+        var remodeled=LocalEquipmentCraftCatalog.ParseRemodelRules(RemodelText()
+            .Replace("[cost weights by rarity]\n1 1 1 1 1 1 1 1\n","[cost weights by rarity]\n1 1 1 1 1 1 1 1 1\n")
+            .Replace("[cost weights by rarity 100lv]\n1 1 1 1 1 1 1 1\n","[cost weights by rarity 100lv]\n1 1 1 1 1 1 1 1 1\n"),"synthetic-remodel-110",isClient110:true);
+        Check.Equal(9,remodeled.Rarity.Length);
     }
 
     private static void UpgradeMalformed()

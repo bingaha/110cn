@@ -102,7 +102,7 @@ internal static class Client110TransportTests
         Check.True(n1Plain100.AsSpan().IndexOf(Convert.FromHexString("A0D30E8B0FA8D30EC810")) >= 0, "100-cap N1 keeps cmd=1931/noti=2120");
 
         byte[] n1Plain = LocalChannelInformationPackets.Create(19, 1700000000, material, "ch.19", serverGroup: 1, client110: true);
-        Check.True(n1Plain.AsSpan().IndexOf(Convert.FromHexString("A0D30EF210A8D30EAA13")) >= 0, "110CN N1 emits cmd=2162/noti=2474");
+        Check.True(n1Plain.AsSpan().IndexOf(Convert.FromHexString("A0D30EBC11A8D30E8E14")) >= 0, "110CN N1 emits cmd=2236/noti=2574");
 
         Check.True(Client110PacketCodec.TryExtractN1CodecMaterial(n1Plain, out byte[] extracted), "extract N1 334B material");
         Check.Bytes(material, extracted);
@@ -351,8 +351,9 @@ internal static class Client110TransportTests
             (37, new PacketWriter(16).U32(1).U32(2).U32(3).U32(4).Bytes(), b => LocalDungeonPackets.ReadLoaded(b)),
             (45, move118, b => Check.Equal((byte)3, Client110DungeonPackets.ReadMoveRoom(b).X)),
             (191, [1, 3], b => Check.Equal(((byte)1, (byte)3), LocalDungeonPackets.ReadSceneControl(b))),
-            (LocalGameOptionPackets.SaveOpcode, new PacketWriter(510).U32(506).Raw(new byte[506]).Bytes(),
-                b => Check.Equal(506, Client110PreferencePackets.ReadGameOptionsSave(b).Length)),
+            (LocalGameOptionPackets.SaveOpcode, new PacketWriter(Client110PreferencePackets.GameOptionSaveBytes)
+                    .U32((uint)Client110PreferencePackets.GameOptionBytes).Raw(new byte[Client110PreferencePackets.GameOptionBytes]).Bytes(),
+                b => Check.Equal(Client110PreferencePackets.GameOptionBytes, Client110PreferencePackets.ReadGameOptionsSave(b).Length)),
             (LocalHotkeyPackets.SaveOpcode, new PacketWriter(23).U32(17).Raw(Encoding.ASCII.GetBytes("KEYMAP_0123456789")).U8(1).U8(2).Bytes(),
                 b => Check.Equal(17, Client110PreferencePackets.ReadHotkeySave(b).Data.Length)),
             (LocalRosterLayoutPackets.Opcode, new PacketWriter(12).U8(0).U8(1).U8(0).U32(2).U8(0).U32(5).Bytes(),
@@ -529,22 +530,22 @@ internal static class Client110TransportTests
         Check.Equal((byte)31, sel110[228 + 31]);
         Check.Equal((byte)101, sel110[228 + 101]);
 
-        // N2 Mode 0 exact byte size: 5B outer + 196B raw + 2B id + (4+7) name + 5B job..0 + 1B equipCnt + 124B tail = 344B
+        // N2 Mode 0 exact byte size (34.3.5.6): 5B outer + 210B raw + 2B id + (4+7) name + 5B job..0 + 1B equipCnt + 124B tail = 358B
         byte[] m0 = Client110EntryPackets.Mode0(hero);
-        Check.Equal(5 + 196 + 2 + 11 + 5 + 1 + 124, m0.Length);
+        Check.Equal(5 + Client110EntryPackets.Mode0ProfileBytes + 2 + 11 + 5 + 1 + 124, m0.Length);
         Check.Equal((byte)0, m0[0]);
         Check.Equal((byte)1, m0[3]);  // serverGroup
         Check.Equal((byte)19, m0[4]); // channel
-        Check.Equal((byte)1, m0[5 + 7]);
+        Check.Equal((byte)1, m0[5 + Client110EntryPackets.Mode0ProfileFlagOffset]);
         Check.Equal((byte)1, m0[m0.Length - 26]); // 0x43073ed -> 0x43073fa Set4b4 (CUser::GetServerGroup)
 
         byte[] m0Group3 = Client110EntryPackets.Mode0(hero with { ServerGroup = 3 });
         Check.Equal((byte)3, m0Group3[3]);
         Check.Equal((byte)3, m0Group3[m0Group3.Length - 26]);
 
-        // N2 Mode 1 exact byte size: 5B outer + 61B hdr + 2B id + 8B exp + (4+92) stats + 1B mask + 15B equip + 3B buff + 8B tag + 8B u32x2 + 1B style + 2B trees + 1B petLv + 9B + 8B + 3B = 231B
+        // N2 Mode 1 exact byte size (34.3.5.6): 5B outer + 237B hdr + 2B id + 8B exp + (4+92) stats + 1B mask + 15B equip + 3B buff + 8B tag + 8B u32x2 + 1B style + 2B trees + 1B petLv + 9B + 8B + 3B
         byte[] m1 = Client110EntryPackets.Mode1(hero);
-        Check.Equal(5 + 61 + 2 + 8 + 96 + 1 + 15 + 3 + 8 + 8 + 1 + 2 + 1 + 9 + 8 + 3, m1.Length);
+        Check.Equal(5 + Client110EntryPackets.Mode1HeaderBytes + 2 + 8 + 96 + 1 + 15 + 3 + 8 + 8 + 1 + 2 + 1 + 9 + 8 + 3, m1.Length);
         Check.Equal((byte)1, m1[0]);
         Check.Equal((byte)1, m1[3]);
         Check.Equal((byte)19, m1[4]);
@@ -601,6 +602,30 @@ internal static class Client110TransportTests
         var c5VarDec = Client110PacketCodec.DecodeGameC2S(Client110PacketCodec.EncodeGameC2S(1, 5, 12, c5Var, crypto), crypto);
         Check.Equal(c5Var.Length, c5VarDec.Body.Length);
         Check.True(Client110EntryPackets.IsSupportedCreateOptions(0, LocalEntryPackets.ReadCreateRequest(c5VarDec.Body).Options), "9B C5 options");
+
+        // 34.3.5.6 C5: standard options shifted two bytes earlier (FF at offset 4), with a 10B semantic body
+        // before Skipjack padding. Use the exact plaintext observed from a Slayer branch-1 create attempt.
+        byte[] c5NewCaptured = Convert.FromHexString("000A000000BEC9C3B2BBBBD0C2D1D500000000FF000100000000000000000000");
+        var c5NewDec = Client110PacketCodec.DecodeGameC2S(
+            Client110PacketCodec.EncodeGameC2S(1, 5, 13, c5NewCaptured, crypto), crypto);
+        Check.Equal(27, c5NewDec.Body.Length);
+        var c5NewReq = Client110EntryPackets.ReadCreateRequest(c5NewDec.Body);
+        Check.Equal((byte)0, c5NewReq.Job);
+        Check.Equal("旧貌换新颜", c5NewReq.Name);
+        Check.True(Client110EntryPackets.IsSupportedCreateOptions(c5NewReq.Job, c5NewReq.Options), "34.3.5.6 12B padded C5 options");
+        Check.Equal((byte)1, Client110EntryPackets.ReadCreateGrowType(c5NewReq.Job, c5NewReq.Options));
+        Check.Equal((byte)0, Client110EntryPackets.ReadCreateEventMode(c5NewReq.Job, c5NewReq.Options));
+
+        // Eight-byte name forces the 10B option body itself to remain visible after padding trim.
+        byte[] c5New10 = new PacketWriter(23).U8(0).Block(Encoding.ASCII.GetBytes("SwordMan"))
+            .Raw([0, 0, 0, 0, 255, 0, 2, 1, 0, 0]).Bytes();
+        var c5New10Dec = Client110PacketCodec.DecodeGameC2S(
+            Client110PacketCodec.EncodeGameC2S(1, 5, 14, c5New10, crypto), crypto);
+        Check.Equal(c5New10.Length, c5New10Dec.Body.Length);
+        var c5New10Req = Client110EntryPackets.ReadCreateRequest(c5New10Dec.Body);
+        Check.Equal(10, c5New10Req.Options.Length);
+        Check.Equal((byte)2, Client110EntryPackets.ReadCreateGrowType(c5New10Req.Job, c5New10Req.Options));
+        Check.Equal((byte)1, Client110EntryPackets.ReadCreateEventMode(c5New10Req.Job, c5New10Req.Options));
 
         // C679 empty roster probe accepts 00 00
         Client110EntryPackets.ReadEmptyRosterProbeRequest([0, 0]);

@@ -135,12 +135,14 @@
       "domain": "entry_assets",
       "logical_len": "4 + protobufLen B (含334B密钥材料)",
       "expects_ack": 0,
-      "client_rvas": [],
+      "client_rvas": [
+        "0x47a5410"
+      ],
       "server_status": "implemented",
       "server_handler": "Client110DirectAdmission.AuthenticateAsync / LocalEntryModule.OpenedAsync + Client110PacketCodec.EncodeGameS2C",
-      "wire_layout": "S2C 16B头(class=0,op=1,compressed=0) + EncryptN1(ror8(b^0xB5,6)) 加密体: U32(protoLen) + Protobuf{f2=1, f3=Bytes(334B 14槽密钥材料), f4=displayName, f7=serverGroup(1), f8=channelId, f9=0, f11=unixSec, f12..14=NAT, f30002=0, f30004=2162, f30005=2474}",
-      "notes": "严禁压缩、无块填充；客户端解密为 rol8(b,6)^0xB5；334B 顺序切分初始化 14 个 ECB 槽位(opcode % 14)。",
-      "verified_source": "Client110PacketCrypto.cs:7-90; Client110PacketCodec.cs:19-69,864-904; LocalChannelInformationPackets.cs:7-57; Client110DirectAdmission.cs:40-56"
+      "wire_layout": "S2C 16B头(class=0,op=1,compressed=0) + EncryptN1(ror8(b^0xB5,6)) 加密体: U32(protoLen) + Protobuf{f2=1, f3=Bytes(334B 14槽密钥材料), f4=displayName, f7=serverGroup(1), f8=channelId, f9=0, f11=unixSec, f12..14=NAT, f30002=0, f30004=2236, f30005=2574}",
+      "notes": "严禁压缩、无块填充；客户端解密为 rol8(b,6)^0xB5；334B 顺序切分初始化 14 个 ECB 槽位(opcode % 14)。34.3.5.6 在 RVA 0x47a5410 直接比较 CMD=0x8BC(2236)/NOTI=0xA0E(2574)，不匹配会提示 Different from server's cmd and noti packet count；旧 110CN 为 2162/2474。运行时 ENUM_* 字符串表按 _END 计数只有 2215/2568，存在无名字槽位，不可作为常量来源。",
+      "verified_source": "Client110PacketCrypto.cs:7-90; Client110PacketCodec.cs:19-69,864-904; LocalChannelInformationPackets.cs:7-57; Client110DirectAdmission.cs:40-56; 34.3.5.6/DNF.exe(712a238c...) RVA 0x47a5410 反汇编 + 0x2428d0 解析器字段偏移"
     },
     {
       "transport": "game",
@@ -396,8 +398,8 @@
       ],
       "server_status": "implemented",
       "server_handler": "LocalEntryModule + LocalActorProjection + Client110EntryPackets.(Mode0/Mode1/Roster/Mode3)",
-      "wire_layout": "Mode2(Roster): U8(2)+头部+N*[U16(idx)+DSTR(name)+U8*2+job/grow/lv+35B装备摘要数组+80B尾(+64展示位,+67名望U32,+71增益名望U32)]; Mode0: 196B头部(+0x7a神器动作I8,+0x7b形态I8,-1无套装,+0x8a名望)+35B装备摘要; Mode1: 61B头部(+0x02精通等级,+0x06精通经验,+0x15名望)+U64经验+92B属性+穿戴/宠物/辟邪玉(0x3fc9220)+双技能树; Mode3: 67B头部(+0x00冒险团等级,+0x1b名望)+共享0x3fc9220穿戴块",
-      "notes": "重要顺序红线：Mode0 必须在 Mode1 之前，且 Mode1 后必须紧跟 188B N14(list=3) 穿戴恢复；Mode1 穿戴循环内 stack 复用 MistGear(188B[119]) 与 ExtraFlags(188B[187]) 需脏位清零。",
+      "wire_layout": "Mode2(Roster): U8(2)+头部+N*[U16(idx)+DSTR(name)+U8*2+job/grow/lv+35B装备摘要数组+80B尾(+64展示位,+67名望U32,+71增益名望U32)]; 34.3.5.6 Mode0: 210B头部(+0x27冒险团名,+0x3c队伍框,+0x7a武器外观,+0x85/+0x86特殊头像动作,-1无套装,+0x92名望)+35B装备摘要; Mode1: 237B头部(字段偏移不变:+0x02精通等级,+0x06精通经验,+0x15名望; +0x25后新增约176B待补语义)+U64经验+92B属性+穿戴/宠物/辟邪玉(0x1447a56a0)+双技能树; Mode3: 67B头部(+0x00冒险团等级,+0x1b名望)+共享穿戴块",
+      "notes": "重要顺序红线：34.3.5.6 必须先 N2 Mode0 再 N2 Mode1，Mode1 之后才能发 N376/N19（N376 的 GetMyCharacter 无空指针保护），且 Mode1 后必须紧跟 199B N14(list=3) 穿戴恢复；Mode1 穿戴行在 34.3.5.6 末尾新增 2 个可选块与 2 个尾字节，服务端当前以空块/零补齐。",
       "verified_source": "Client110EntryPackets.cs:21-33,176-685; Client110AssetsSkillsModule.cs:320-343; DNF.exe 0x4307823/0x4307845 -> 0x4784048..0x4784157"
     },
     {
@@ -478,7 +480,7 @@
       "name_cn": "创建角色请求",
       "name_en": "CreateCharacter",
       "domain": "entry_assets",
-      "logical_len": "1 + 4 + nameLen + (12|9) B",
+      "logical_len": "1 + 4 + nameLen + (12|10|9) B",
       "expects_ack": 1,
       "client_rvas": [
         "0x6f0b90",
@@ -487,9 +489,9 @@
       ],
       "server_status": "implemented",
       "server_handler": "Client110GrowthSupportModule.RosterSyncHandler -> LocalEntryModule.Handler.HandleAsync(op=5) + Client110EntryPackets.ReadCreateRequest",
-      "wire_layout": "Slot 5(Skipjack, bs=8B): U8(job<=16 含110CN弓箭手) + DSTR(name, 2..30B GB18030) + Options(12B标准: [0..5]=0, [6]=0xFF, [7]=0, [8]=growType 0..5, [9]=eventCreateMode 0普通/1升级支援368/2利刃出鞘851+368, [10..11]=0; 或 9B变体)",
-      "notes": "支持 job=0..16（16 为 110CN 弓箭手）及 12B 活动建角模式 options[9]=0/1/2（0x1406f0901..0x1406f0a88 经确认弹窗 0x142eaeeb0 发送）；TryCreateCharacterLength 依序校验 12B/9B 选项并裁剪 Skipjack 8B 全零尾。DNF.exe 0x1421c7740 实证：Event 368 与 851 同时开启时，客户端收到 ACK5 后不再补发 C681(368,1,charId,0)，需由 RosterSyncHandler 在建角成功后按 options[9] 自动绑定 368/851 并在 N2 之前下发 N1588+N2100(3)。",
-      "verified_source": "DNF.exe 0x1406f0901..0x1406f0a88, 0x142eaeeb0, 0x1421c7740; Client110EntryPackets.cs:868-895; Client110PacketCodec.cs:900-918; Client110GrowthSupportModule.cs:830-951"
+      "wire_layout": "Slot 5(Skipjack, bs=8B): U8(job<=16 含110CN弓箭手) + DSTR(name, 2..30B GB18030) + Options(旧12B标准: [0..5]=0, [6]=0xFF, [7]=0, [8]=growType 0..5, [9]=eventCreateMode 0普通/1升级支援368/2利刃出鞘851+368, [10..11]=0; 旧9B变体; 或34.3.5.6 10B标准: [0..3]=0, [4]=0xFF, [5]=0, [6]=growType 0..5, [7]=eventCreateMode 0..2, [8..9]=0)",
+      "notes": "支持 job=0..16（16 为 110CN 弓箭手）。旧版 12B 活动建角模式 options[9]=0/1/2（0x1406f0901..0x1406f0a88 经确认弹窗 0x142eaeeb0 发送）；34.3.5.6 实测 C5 有效字段前移 2 字节，0xFF 位于 options[4]、分支位于 options[6]、活动模式位于 options[7]，原文见 Docs/v34.3.5.6/34.3.5.6-N1与C197适配记录.md。TryCreateCharacterLength 依序校验 12B/10B/9B 选项并裁剪 Skipjack 8B 全零尾；34.3.5.6 客户端生产函数 RVA 尚未定位。DNF.exe 0x1421c7740 实证：Event 368 与 851 同时开启时，客户端收到 ACK5 后不再补发 C681(368,1,charId,0)，需由 RosterSyncHandler 在建角成功后按旧版 options[9] 自动绑定 368/851 并在 N2 之前下发 N1588+N2100(3)。",
+      "verified_source": "DNF.exe 0x1406f0901..0x1406f0a88, 0x142eaeeb0, 0x1421c7740; 34.3.5.6 frames.jsonl C5 抓包（2026-12-17）; Client110EntryPackets.cs:868-945; Client110PacketCodec.cs:934-970; Client110GrowthSupportModule.cs:830-951"
     },
     {
       "transport": "game",
@@ -1143,10 +1145,10 @@
       "transport": "game",
       "direction": "C2S",
       "opcode": 197,
-      "name_cn": "游戏选项保存(506B)",
+      "name_cn": "游戏选项保存(510B)",
       "name_en": "SaveGameOptions",
       "domain": "entry_assets",
-      "logical_len": "510B",
+      "logical_len": "514B",
       "expects_ack": 0,
       "client_rvas": [
         "0x4289677",
@@ -1154,8 +1156,8 @@
       ],
       "server_status": "implemented",
       "server_handler": "LocalEntryModule.Handler.HandleAsync(op=197) + Client110PreferencePackets.ReadGameOptionsSave",
-      "wire_layout": "Slot 1(Cast5, bs=8B): U32(506) + Raw(506B) = 510B（自动裁剪零填充）",
-      "notes": "110CN 选项快照由 100 级 372B 扩容至 506B(0x1FA)。",
+      "wire_layout": "Slot 1(Cast5, bs=8B): U32(510) + Raw(510B) = 514B（自动裁剪零填充）",
+      "notes": "110CN 选项快照由 100 级 372B 经 506B 扩容至 510B(0x1FE)；34.3.5.6 原生读取 0x1FE。",
       "verified_source": "Client110PreferencePackets.cs:18,40-41,52-58"
     },
     {
@@ -1165,7 +1167,7 @@
       "name_cn": "游戏选项与快捷语还原通知",
       "name_en": "GameOptionsNotice",
       "domain": "entry_assets",
-      "logical_len": "12B / 518B / 1118B",
+      "logical_len": "12B / 522B / 1122B",
       "expects_ack": 0,
       "client_rvas": [
         "0x3fd9a90",
@@ -1175,8 +1177,8 @@
       ],
       "server_status": "implemented",
       "server_handler": "LocalEntryModule.RestoreSavedSettingsAsync + Client110PreferencePackets.(RestoreGameOptions/EmptyGameOptions)",
-      "wire_layout": "U32(0|506) + Raw(0|506) + 2*[U32(0|300) + Raw(0|300)]",
-      "notes": "下发 0B 选项时触发客户端原生 0x5cf2810 生成 506B 默认配置并触发 C197 回存。",
+      "wire_layout": "U32(0|510) + Raw(0|510) + 2*[U32(0|300) + Raw(0|300)]",
+      "notes": "下发 0B 选项时触发客户端原生默认生成 510B 配置并触发 C197 回存。",
       "verified_source": "Client110PreferencePackets.cs:17,60-106; LocalEntryModule.cs:149-156"
     },
     {
@@ -1403,10 +1405,10 @@
       "transport": "game",
       "direction": "NOTI",
       "opcode": 13,
-      "name_cn": "背包与全容器188B全量快照通知",
+      "name_cn": "背包与全容器199B全量快照通知",
       "name_en": "InventoryAndCargoNotice",
       "domain": "entry_assets",
-      "logical_len": "容器头 + count*188B (时装含AvatarSuffix)",
+      "logical_len": "容器头 + count*199B (时装含AvatarSuffix)",
       "expects_ack": 0,
       "client_rvas": [
         "0x3fdda00",
@@ -1421,18 +1423,18 @@
       ],
       "server_status": "implemented",
       "server_handler": "Client110AssetsSkillsModule / Client110MallGiftModule / Client110FestivalItemsModule + Client110AssetsPackets.(OrdinaryBag/Cargo)",
-      "wire_layout": "list=0普通背包: U8(0)+U16(exp)+U16(cnt)+cnt*188B(含slot0金币/slot1复活币); list=1时装: U8(1)+U16(exp)+U16(cnt)+cnt*(188B+AvatarSuffix); list=2个人仓: U8(2)+U16(cap)+U16(cnt)+cnt*188B+U8(0); list=0x31扩展仓: U8(0x31)+U16(cap)+U16(cnt)+cnt*188B; list=7宠物栏: U8(7)+U16(cnt)+cnt*188B; list=12账号仓: U8(12)+U16(cap)+U32(gold)+U16(cnt)+cnt*188B; list=45共用库存/46护石/47玉荣/48司南: U8(list)+U16(cnt)+cnt*188B",
-      "notes": "188B ItemCore = 153B 基座([0x00..0x98], [119] bit6=0x40 为 MistGear) + 35B 扩展([153]=UsedCount, [154..165]=Option0..5, [166]=TransferredMask, [167..174]=OptionExp, [175..184]=VisualExtra10, [185]=SpecialEquipMode, [186]=TransformationFlag, [187]=ExtraFlags)。list=2/0x31 空仓初始化设定 0xbdca154/0xbdca158 全局变量，缺省会导致赛丽亚房间金库 UI 异常。",
+      "wire_layout": "list=0普通背包: U8(0)+U16(exp)+U16(cnt)+cnt*199B(含slot0金币/slot1复活币); list=1时装: U8(1)+U16(exp)+U16(cnt)+cnt*(199B+AvatarSuffix); list=2个人仓: U8(2)+U16(cap)+U16(cnt)+cnt*199B+U8(0); list=0x31扩展仓: U8(0x31)+U16(cap)+U16(cnt)+cnt*199B; list=7宠物栏: U8(7)+U16(cnt)+cnt*199B; list=12账号仓: U8(12)+U16(cap)+U32(gold)+U16(cnt)+cnt*199B; list=45共用库存/46护石/47玉荣/48司南: U8(list)+U16(cnt)+cnt*199B",
+      "notes": "34.3.5.6 为 199B ItemRow = 153B 基座([0x00..0x98], [119] bit6=0x40 为 MistGear) + 35B 110CN 扩展 + 11B 34.3.5.6 尾(当前零填充)([153]=UsedCount, [154..165]=Option0..5, [166]=TransferredMask, [167..174]=OptionExp, [175..184]=VisualExtra10, [185]=SpecialEquipMode, [186]=TransformationFlag, [187]=ExtraFlags)。list=2/0x31 空仓初始化设定 0xbdca154/0xbdca158 全局变量，缺省会导致赛丽亚房间金库 UI 异常。",
       "verified_source": "Client110AssetsPackets.cs:14-136; Client110EntryPackets.cs:76-92; Client110MallGiftPackets.cs:333-421"
     },
     {
       "transport": "game",
       "direction": "NOTI",
       "opcode": 14,
-      "name_cn": "物品增量与188B穿戴恢复通知",
+      "name_cn": "物品增量与199B穿戴恢复通知",
       "name_en": "InventoryDeltaAndWornNotice",
       "domain": "entry_assets",
-      "logical_len": "3 + count*188B (穿戴时装槽含AvatarSuffix)",
+      "logical_len": "3 + count*199B (穿戴时装槽含AvatarSuffix)",
       "expects_ack": 0,
       "client_rvas": [
         "0x3fed210",
@@ -1443,8 +1445,8 @@
       ],
       "server_status": "implemented",
       "server_handler": "Client110AssetsSkillsModule.(BuildOrdinaryBagChangePackets110/BuildWornRestoreAfterMode1/ProjectAllWorn188Async) + Client110AssetsPackets.(OrdinaryBagDelta/OrdinaryWornDelta)",
-      "wire_layout": "U8(list: 0/2/3/12/0x31/46/47/48) + U16(count) + count*188B ItemCore（templateId==0xFFFFFFFF 表示删除该槽位，恒为 188B；list=3 穿戴含普通15槽[12..25,32]、时装12槽[0..11]+AvatarSuffix、宠物[26,33]、宠物装备[27..29]、护石[34..36]）",
-      "notes": "每次 N2 Mode1 刷新后必须紧跟 N14(list=3) 穿戴恢复，保证 188B 完整属性与词条不被覆盖丢失；背包物品替换需先发清空槽位 N14 再发新物品 N14 以正确触发客户端获取弹窗。",
+      "wire_layout": "U8(list: 0/2/3/12/0x31/46/47/48) + U16(count) + count*199B ItemCore（templateId==0xFFFFFFFF 表示删除该槽位，恒为 199B；list=3 穿戴含普通15槽[12..25,32]、时装12槽[0..11]+AvatarSuffix、宠物[26,33]、宠物装备[27..29]、护石[34..36]）",
+      "notes": "每次 N2 Mode1 刷新后必须紧跟 N14(list=3) 穿戴恢复，保证 199B 完整属性与词条不被覆盖丢失；背包物品替换需先发清空槽位 N14 再发新物品 N14 以正确触发客户端获取弹窗。",
       "verified_source": "Client110AssetsPackets.cs:61-69,138-212; Client110AssetsSkillsModule.cs:1262-1312,1578-1654; Client110MallGiftPackets.cs:423-517"
     },
     {
@@ -1574,18 +1576,18 @@
       "transport": "game",
       "direction": "NOTI",
       "opcode": 97,
-      "name_cn": "邮件列表与188B附件推送通知",
+      "name_cn": "邮件列表与199B附件推送通知",
       "name_en": "MailListNotice",
       "domain": "entry_assets",
-      "logical_len": "变长分页(每附件内嵌188B ItemCore)",
+      "logical_len": "变长分页(每附件内嵌199B ItemRow)",
       "expects_ack": 0,
       "client_rvas": [
         "0x40080c0"
       ],
       "server_status": "implemented",
       "server_handler": "Client110AssetsSkillsModule.ProjectMailbox110Async + Client110SkillsMailPackets.MailboxPages",
-      "wire_layout": "U8(summaryCnt<=255) + U8(isContinuation 0|1) + summaryCnt*[I64(claimId)+I32(senderCharId)+DSTR(sender<=29)+U32(gold)+U32(tid)+U8(hasItem)+U32(qtyOrSeed)+U16(dur)+U8(reinf)+U32(u32_14)+U8(b18)+U8(ampType)+U16(ampVal)+Raw(188B ItemCore)+U32(0)+I64(mailId)+U8(0)] + U16(notLoaded) + U16(mailCnt) + mailCnt*[I64(mailId)+I32(senderCharId)+DSTR(sender)+DSTR(body<=511)+U32(created)+U16(state 1未读/2已读/3保存)+U8(0)]",
-      "notes": "110CN 核心差异：内嵌 188B ItemCore（0xBC）替代 100 级 153B，且支持附带 110CN 词条/百变/未央扩展；系统发奖与团本拍卖直发后推送 N97 + N99。",
+      "wire_layout": "U8(summaryCnt<=255) + U8(isContinuation 0|1) + summaryCnt*[I64(claimId)+I32(senderCharId)+DSTR(sender<=29)+U32(gold)+U32(tid)+U8(hasItem)+U32(qtyOrSeed)+U16(dur)+U8(reinf)+U32(u32_14)+U8(b18)+U8(ampType)+U16(ampVal)+Raw(199B ItemRow)+U32(0)+I64(mailId)+U8(0)] + U16(notLoaded) + U16(mailCnt) + mailCnt*[I64(mailId)+I32(senderCharId)+DSTR(sender)+DSTR(body<=511)+U32(created)+U16(state 1未读/2已读/3保存)+U8(0)]",
+      "notes": "110CN 核心差异：内嵌 199B ItemRow（34.3.5.6）替代 100 级 153B，且支持附带 110CN 词条/百变/未央扩展；系统发奖与团本拍卖直发后推送 N97 + N99。",
       "verified_source": "Client110SkillsMailPackets.cs:18,184-367; Client110AssetsSkillsModule.cs:1202-1260"
     },
     {
@@ -1680,7 +1682,7 @@
       "transport": "game",
       "direction": "ACK",
       "opcode": 21,
-      "name_cn": "NPC商店购买响应(188B)",
+      "name_cn": "NPC商店购买响应(199B)",
       "name_en": "NpcShopBuyAccepted",
       "domain": "entry_assets",
       "logical_len": "206 + 10*tailCount B",
@@ -1691,8 +1693,8 @@
       ],
       "server_status": "implemented",
       "server_handler": "Client110QuestsCommerceModule.NpcBuyHandler / NpcMaterialBuy742Handler + Client110CommercePackets.BuyAccepted",
-      "wire_layout": "U8(1) + U32(gold) + U32(medal) + U32(reserved) + U32(cera) + Raw(188B firstItem) + U8(tailCount) + tailCount*[U32(tid)+U32(cnt)+U16(slot)]；失败 3B",
-      "notes": "消费者 0x3f715b0 固定消费 188B 首物品行；同时服务于 C742 材料换购关闭两套商店 UI。",
+      "wire_layout": "U8(1) + U32(gold) + U32(medal) + U32(reserved) + U32(cera) + Raw(199B firstItem, 34.3.5.6 总217B) + U8(tailCount) + tailCount*[U32(tid)+U32(cnt)+U16(slot)]；失败 3B",
+      "notes": "消费者 0x3f715b0 固定消费 199B 首物品行（34.3.5.6）；同时服务于 C742 材料换购关闭两套商店 UI。",
       "verified_source": "Client110CommercePackets.cs:23-24,36,61-107"
     },
     {
@@ -1727,14 +1729,14 @@
       "server_status": "implemented",
       "server_handler": "Client110QuestsCommerceModule.NpcSellHandler(op=22)",
       "wire_layout": "Slot 8(LittleEndianXtea, bs=8B): 8B头 + U8(count) + count*11B（自动裁剪零填充）",
-      "notes": "出售成功后写入会话 RepurchaseLedger(上限12条)，推送 188B N13 背包与 N292 回购列表。",
+      "notes": "出售成功后写入会话 RepurchaseLedger(上限12条)，推送 199B N13 背包与 N292 回购列表。",
       "verified_source": "Client110PacketCodec.cs:137; Client110QuestsCommerceModule.cs:18-117,166"
     },
     {
       "transport": "game",
       "direction": "NOTI",
       "opcode": 292,
-      "name_cn": "NPC商店回购列表通知(188B)",
+      "name_cn": "NPC商店回购列表通知(199B)",
       "name_en": "RepurchaseListNotice",
       "domain": "entry_assets",
       "logical_len": "1 + 192*count B",
@@ -1744,8 +1746,8 @@
       ],
       "server_status": "implemented",
       "server_handler": "Client110QuestsCommerceModule.SendRepurchaseListAsync + Client110CommercePackets.RepurchaseList",
-      "wire_layout": "U8(count) + count*[U32(repurchasePrice) + Raw(188B ItemCore)]",
-      "notes": "进城、出售(C22)及回购(C310)时刷新；每项 192B = 4B价格 + 188B 物品行。",
+      "wire_layout": "U8(count) + count*[U32(repurchasePrice) + Raw(199B ItemRow)]",
+      "notes": "进城、出售(C22)及回购(C310)时刷新；每项 203B = 4B价格 + 199B 物品行（34.3.5.6）。",
       "verified_source": "Client110CommercePackets.cs:27,37,173-190; Client110QuestsCommerceModule.cs:471-472"
     },
     {
@@ -3366,13 +3368,13 @@
       "name": "dnf110_op173_noti_game_options",
       "class_or_module": "Preference",
       "domain": "entry_assets",
-      "summary_cn": "N173 游戏选项消费者，分派至 0x4288fe0(506B 选项) 与 0x4289df0(双 300B 快捷语)。",
+      "summary_cn": "N173 游戏选项消费者，分派至 0x4288fe0(510B 选项) 与 0x4289df0(双 300B 快捷语)。",
       "related_opcodes": [
         "N173",
         "C197",
         "C368"
       ],
-      "key_offsets": "options=506B(0x1FA), quickChat=2*300B",
+      "key_offsets": "options=510B(0x1FE), quickChat=2*300B",
       "verified_source": "Client110PreferencePackets.cs:17,60-87; symbols-110cn-export.json"
     },
     {

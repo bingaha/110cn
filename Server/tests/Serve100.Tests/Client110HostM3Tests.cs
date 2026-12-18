@@ -294,8 +294,8 @@ public static class Client110HostM3Tests
         Check.Equal((ushort)65, BinaryPrimitives.ReadUInt16LittleEndian(ack21.Body.AsSpan(17))); // item slot
         Check.Equal(2600001u, BinaryPrimitives.ReadUInt32LittleEndian(ack21.Body.AsSpan(19))); // templateId
         Check.Equal(3u, BinaryPrimitives.ReadUInt32LittleEndian(ack21.Body.AsSpan(23))); // count
-        Check.True(ack21.Body.AsSpan(17 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "trailing 35B of 188B row must be zero");
-        Check.Equal((byte)0, ack21.Body[205]);
+        Check.True(ack21.Body.AsSpan(17 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "trailing 35B of 188B row must be zero");
+        Check.Equal((byte)0, ack21.Body[Client110CommercePackets.BuyAcceptedFixedBytes - 1]);
 
         var n13 = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 13);
         Check.Equal((byte)0, n13.Body[0]);

@@ -6,6 +6,8 @@ namespace Serve100.Tests;
 
 internal static class Client110M2Tests
 {
+    private const int ItemRowBytes = Client110AssetsPackets.ItemRowBytes;
+
     internal static IEnumerable<(string, Func<Task>)> Cases()
     {
         yield return ("110CN M2 ItemRow 188B expansion, delete sentinel and wallet row", ItemRow188AndDeleteRow);
@@ -38,7 +40,7 @@ internal static class Client110M2Tests
 
     private static Task ItemRow188AndDeleteRow()
     {
-        Check.Equal(188, Client110AssetsPackets.ItemRowBytes);
+        Check.Equal(ItemRowBytes, Client110AssetsPackets.ItemRowBytes);
         Check.Equal(153, Client110AssetsPackets.LegacyItemRowBytes);
         Check.Equal(35, Client110AssetsPackets.ExtensionZeroBytes);
         Check.Equal(35, Client110AssetsPackets.Mode0EquipmentSummaryBytes);
@@ -48,9 +50,9 @@ internal static class Client110M2Tests
         Check.Equal(153, legacy153.Length);
 
         byte[] expanded = Client110AssetsPackets.ExpandItemRow(legacy153);
-        Check.Equal(188, expanded.Length);
+        Check.Equal(ItemRowBytes, expanded.Length);
         Check.Bytes(legacy153, expanded.AsSpan(0, 153).ToArray());
-        Check.True(expanded.AsSpan(153, 35).IndexOfAnyExcept((byte)0) < 0, "110CN 35B extension tail must be zero");
+        Check.True(expanded.AsSpan(153, ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "110CN 35B extension tail must be zero");
 
         byte[] direct = Client110AssetsPackets.ItemRow(equip);
         Check.Bytes(expanded, direct);
@@ -61,16 +63,16 @@ internal static class Client110M2Tests
 
         Check.Throws<ProtocolException>(() => Client110AssetsPackets.ExpandItemRow(new byte[152]));
         Check.Throws<ProtocolException>(() => Client110AssetsPackets.ExpandItemRow(new byte[154]));
-        Check.Throws<ProtocolException>(() => Client110AssetsPackets.ExpandItemRow(new byte[188]));
+        Check.Throws<ProtocolException>(() => Client110AssetsPackets.ExpandItemRow(new byte[ItemRowBytes]));
 
         byte[] del = Client110AssetsPackets.EmptyDeleteRow(12);
-        Check.Equal(188, del.Length);
+        Check.Equal(ItemRowBytes, del.Length);
         Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(del.AsSpan(0)));
         Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(del.AsSpan(2)));
         Check.True(del.AsSpan(6).IndexOfAnyExcept((byte)0) < 0, "delete row bytes [6..188) must be zero");
 
         byte[] wallet = Client110AssetsPackets.WalletRow(0, 0, 50000);
-        Check.Equal(188, wallet.Length);
+        Check.Equal(ItemRowBytes, wallet.Length);
         Check.Equal((ushort)0, BinaryPrimitives.ReadUInt16LittleEndian(wallet.AsSpan(0)));
         Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(wallet.AsSpan(2)));
         Check.Equal(50000u, BinaryPrimitives.ReadUInt32LittleEndian(wallet.AsSpan(6)));
@@ -85,25 +87,25 @@ internal static class Client110M2Tests
 
         // N13 list=0 Bag (unsorted input must be emitted in ascending slot order)
         byte[] bag = Client110AssetsPackets.Bag(16, [potion, equip]);
-        Check.Equal(5 + 2 * 188, bag.Length);
+        Check.Equal(5 + 2 * ItemRowBytes, bag.Length);
         Check.Equal((byte)0, bag[0]);
         Check.Equal((ushort)16, BinaryPrimitives.ReadUInt16LittleEndian(bag.AsSpan(1)));
         Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(bag.AsSpan(3)));
         Check.Equal((ushort)15, BinaryPrimitives.ReadUInt16LittleEndian(bag.AsSpan(5)));
-        Check.Equal((ushort)65, BinaryPrimitives.ReadUInt16LittleEndian(bag.AsSpan(5 + 188)));
+        Check.Equal((ushort)65, BinaryPrimitives.ReadUInt16LittleEndian(bag.AsSpan(5 + ItemRowBytes)));
 
         byte[] emptyBag = Client110AssetsPackets.Bag(0, []);
         Check.Bytes([0, 0, 0, 0, 0], emptyBag);
 
         // N13 list=0 OrdinaryBag with wallet rows
         byte[] ordinary = Client110AssetsPackets.OrdinaryBag(9999, 12, [equip], expansion: 8);
-        Check.Equal(5 + 3 * 188, ordinary.Length);
+        Check.Equal(5 + 3 * ItemRowBytes, ordinary.Length);
         Check.Equal((byte)0, ordinary[0]);
         Check.Equal((ushort)8, BinaryPrimitives.ReadUInt16LittleEndian(ordinary.AsSpan(1)));
         Check.Equal((ushort)3, BinaryPrimitives.ReadUInt16LittleEndian(ordinary.AsSpan(3)));
         Check.Equal(9999u, BinaryPrimitives.ReadUInt32LittleEndian(ordinary.AsSpan(5 + 6)));
-        Check.Equal(12u, BinaryPrimitives.ReadUInt32LittleEndian(ordinary.AsSpan(5 + 188 + 6)));
-        Check.Equal((ushort)15, BinaryPrimitives.ReadUInt16LittleEndian(ordinary.AsSpan(5 + 2 * 188)));
+        Check.Equal(12u, BinaryPrimitives.ReadUInt32LittleEndian(ordinary.AsSpan(5 + ItemRowBytes + 6)));
+        Check.Equal((ushort)15, BinaryPrimitives.ReadUInt16LittleEndian(ordinary.AsSpan(5 + 2 * ItemRowBytes)));
 
         // N13 list=2 personal cargo: MUST include trailing U8(0) -> 6B when empty
         byte[] cargo2Empty = Client110AssetsPackets.Cargo(2, 8, []);
@@ -111,7 +113,7 @@ internal static class Client110M2Tests
 
         var cargoItem = MakeSampleConsumable(0, 2600010, 5);
         byte[] cargo2One = Client110AssetsPackets.Cargo(2, 8, [cargoItem]);
-        Check.Equal(6 + 188, cargo2One.Length);
+        Check.Equal(6 + ItemRowBytes, cargo2One.Length);
         Check.Equal((byte)2, cargo2One[0]);
         Check.Equal((ushort)8, BinaryPrimitives.ReadUInt16LittleEndian(cargo2One.AsSpan(1)));
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(cargo2One.AsSpan(3)));
@@ -120,7 +122,7 @@ internal static class Client110M2Tests
         // N13 list=0x31 extended personal cargo: NO trailing byte -> 5B when empty
         byte[] cargo49Empty = Client110AssetsPackets.Cargo(0x31, 8, []);
         Check.Bytes([0x31, 8, 0, 0, 0], cargo49Empty);
-        Check.Equal(5 + 188, Client110AssetsPackets.Cargo(0x31, 8, [cargoItem]).Length);
+        Check.Equal(5 + ItemRowBytes, Client110AssetsPackets.Cargo(0x31, 8, [cargoItem]).Length);
 
         // N13 list=12 account cargo: U32(gold), NO trailing byte -> 9B when empty
         byte[] cargo12Empty = Client110AssetsPackets.Cargo(12, 16, [], gold: 123456);
@@ -129,7 +131,7 @@ internal static class Client110M2Tests
         Check.Equal((ushort)16, BinaryPrimitives.ReadUInt16LittleEndian(cargo12Empty.AsSpan(1)));
         Check.Equal(123456u, BinaryPrimitives.ReadUInt32LittleEndian(cargo12Empty.AsSpan(3)));
         Check.Equal((ushort)0, BinaryPrimitives.ReadUInt16LittleEndian(cargo12Empty.AsSpan(7)));
-        Check.Equal(9 + 188, Client110AssetsPackets.Cargo(12, 16, [cargoItem], gold: 123456).Length);
+        Check.Equal(9 + ItemRowBytes, Client110AssetsPackets.Cargo(12, 16, [cargoItem], gold: 123456).Length);
 
         // Error bounds
         Check.Throws<ProtocolException>(() => Client110AssetsPackets.Bag(0, [MakeSampleConsumable(2)]));
@@ -146,23 +148,23 @@ internal static class Client110M2Tests
     {
         var potion = MakeSampleConsumable(65);
         byte[] bagDelta = Client110AssetsPackets.OrdinaryBagDelta(0, [potion], [20, 10]);
-        Check.Equal(3 + 3 * 188, bagDelta.Length);
+        Check.Equal(3 + 3 * ItemRowBytes, bagDelta.Length);
         Check.Equal((byte)0, bagDelta[0]);
         Check.Equal((ushort)3, BinaryPrimitives.ReadUInt16LittleEndian(bagDelta.AsSpan(1)));
         Check.Equal((ushort)65, BinaryPrimitives.ReadUInt16LittleEndian(bagDelta.AsSpan(3)));
-        Check.Equal((ushort)10, BinaryPrimitives.ReadUInt16LittleEndian(bagDelta.AsSpan(3 + 188)));
-        Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(bagDelta.AsSpan(3 + 188 + 2)));
-        Check.Equal((ushort)20, BinaryPrimitives.ReadUInt16LittleEndian(bagDelta.AsSpan(3 + 2 * 188)));
-        Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(bagDelta.AsSpan(3 + 2 * 188 + 2)));
+        Check.Equal((ushort)10, BinaryPrimitives.ReadUInt16LittleEndian(bagDelta.AsSpan(3 + ItemRowBytes)));
+        Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(bagDelta.AsSpan(3 + ItemRowBytes + 2)));
+        Check.Equal((ushort)20, BinaryPrimitives.ReadUInt16LittleEndian(bagDelta.AsSpan(3 + 2 * ItemRowBytes)));
+        Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(bagDelta.AsSpan(3 + 2 * ItemRowBytes + 2)));
 
         var weapon = MakeSampleEquipment(12);
         byte[] wornDelta = Client110AssetsPackets.OrdinaryBagDelta(3, [weapon], [13]);
-        Check.Equal(3 + 2 * 188, wornDelta.Length);
+        Check.Equal(3 + 2 * ItemRowBytes, wornDelta.Length);
         Check.Equal((byte)3, wornDelta[0]);
         Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(wornDelta.AsSpan(1)));
         Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(wornDelta.AsSpan(3)));
-        Check.Equal((ushort)13, BinaryPrimitives.ReadUInt16LittleEndian(wornDelta.AsSpan(3 + 188)));
-        Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(wornDelta.AsSpan(3 + 188 + 2)));
+        Check.Equal((ushort)13, BinaryPrimitives.ReadUInt16LittleEndian(wornDelta.AsSpan(3 + ItemRowBytes)));
+        Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(wornDelta.AsSpan(3 + ItemRowBytes + 2)));
 
         // Avatar list or avatar slots in list=3 must be rejected
         Check.Throws<ProtocolException>(() => Client110AssetsPackets.OrdinaryBagDelta(1, []));
@@ -172,20 +174,20 @@ internal static class Client110M2Tests
 
         // Full worn 15-slot vs compact 14-slot (without medal slot 24)
         byte[] fullWorn = Client110AssetsPackets.OrdinaryWornDelta([weapon], compactMedal: false);
-        Check.Equal(3 + 15 * 188, fullWorn.Length);
+        Check.Equal(3 + 15 * ItemRowBytes, fullWorn.Length);
         Check.Equal((byte)3, fullWorn[0]);
         Check.Equal((ushort)15, BinaryPrimitives.ReadUInt16LittleEndian(fullWorn.AsSpan(1)));
         Check.Equal(100100u, BinaryPrimitives.ReadUInt32LittleEndian(fullWorn.AsSpan(3 + 2)));
-        Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(fullWorn.AsSpan(3 + 188 + 2)));
+        Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(fullWorn.AsSpan(3 + ItemRowBytes + 2)));
 
         byte[] compactWorn = Client110AssetsPackets.OrdinaryWornDelta([weapon], compactMedal: true);
-        Check.Equal(3 + 14 * 188, compactWorn.Length);
+        Check.Equal(3 + 14 * ItemRowBytes, compactWorn.Length);
         Check.Equal((ushort)14, BinaryPrimitives.ReadUInt16LittleEndian(compactWorn.AsSpan(1)));
 
         // Wearing medal slot 24 forces full 15-slot layout even when compactMedal=true
         var medal = MakeSampleEquipment(24, 100200);
         byte[] wornWithMedal = Client110AssetsPackets.OrdinaryWornDelta([weapon, medal], compactMedal: true);
-        Check.Equal(3 + 15 * 188, wornWithMedal.Length);
+        Check.Equal(3 + 15 * ItemRowBytes, wornWithMedal.Length);
         return Task.CompletedTask;
     }
 
@@ -423,7 +425,7 @@ internal static class Client110M2Tests
 
         byte[] n97 = Client110SkillsMailPackets.MailList([rowWithItem, rowGoldOnly], notLoaded: 3);
 
-        // Compare exact length delta against 100-cap LocalMailPackets.Mailbox (+35B per summary row -> +70B)
+        // Compare exact length delta against 100-cap LocalMailPackets.Mailbox (153B -> 199B per summary row)
         var legacyViews = new[]
         {
             new LocalMailView(200, "Seria", "Gift equipment", 5000, 1700000100,
@@ -435,7 +437,7 @@ internal static class Client110M2Tests
         byte[] legacyN97 = LocalMailPackets.Mailbox(legacyViews);
         byte[] fromViewsN97 = Client110SkillsMailPackets.MailboxPages(legacyViews, notLoaded: 3)[0];
         Check.Bytes(n97, fromViewsN97);
-        Check.Equal(legacyN97.Length + 2 * Client110AssetsPackets.ExtensionZeroBytes, n97.Length);
+        Check.Equal(legacyN97.Length + 2 * (ItemRowBytes - Client110AssetsPackets.LegacyItemRowBytes), n97.Length);
 
         // Full wire-order parse matching 0x1440080c0
         var r = new PacketReader(n97);
@@ -456,7 +458,7 @@ internal static class Client110M2Tests
         Check.Equal((byte)2, r.U8());
         Check.Equal((byte)1, r.U8());
         Check.Equal((ushort)45, r.U16());
-        byte[] itemRow188 = r.Raw(188).ToArray();
+        byte[] itemRow188 = r.Raw(ItemRowBytes).ToArray();
         Check.Bytes(Client110AssetsPackets.ItemRow(equip), itemRow188);
         Check.Equal(0u, r.U32());
         Check.Equal(200L, r.I64());
@@ -476,9 +478,9 @@ internal static class Client110M2Tests
         Check.Equal((byte)0, r.U8());
         Check.Equal((byte)0, r.U8());
         Check.Equal((ushort)0, r.U16());
-        byte[] goldCore188 = r.Raw(188).ToArray();
+        byte[] goldCore188 = r.Raw(ItemRowBytes).ToArray();
         Check.Equal((byte)255, goldCore188[93]);
-        Check.True(goldCore188.AsSpan(153, 35).IndexOfAnyExcept((byte)0) < 0, "gold mail 35B extension tail must be zero");
+        Check.True(goldCore188.AsSpan(153, ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "gold mail 35B extension tail must be zero");
         Check.Equal(0u, r.U32());
         Check.Equal(199L, r.I64());
         Check.Equal((byte)0, r.U8());

@@ -200,7 +200,7 @@ public sealed partial class LocalEquipmentCraftCatalog : ILocalEquipmentCraftCat
                 ?1:Integer("minimum level",isClient110?0:1,isClient110?110:100);
             int grade=isClient110 && string.IsNullOrWhiteSpace(CommerceResourceTexts.Section(text,"grade"))
                 ?0:Integer("grade",0,255);
-            return new(id,_resources.Hash(path),type,slot,minLevel,grade,Integer("rarity",0,7))
+            return new(id,_resources.Hash(path),type,slot,minLevel,grade,Integer("rarity",0,isClient110?8:7))
             {CanReinforce=!hasUpgradeOptOut && !remodelOnly && !impossible.Contains("upgrade"),
                 CanAmplify=!hasUpgradeOptOut && !remodelOnly && !impossible.Contains("amplify upgrade"),
                 CanForge=!hasUpgradeOptOut && !remodelOnly && !impossible.Contains("separate upgrade"),CanRemodel=canRemodel,

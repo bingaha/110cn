@@ -839,7 +839,7 @@ public sealed class LocalPvfGiftBoxCatalog
     }
     private static bool AllowedSourceField(string name,string type,bool isClient110=false)=>name switch
     {
-        "name" or "name2" or "explain" or "flavor text" or "grade" or "rarity" or "usable job" or "attach type"
+        "name" or "name2" or "explain" or "detail explain for stackable" or "flavor text" or "grade" or "rarity" or "usable job" or "attach type"
             or "minimum level" or "maximum level" or "icon" or "icon mark" or "icon marks" or "field image" or "stackable type" or "item group name"
             or "move wav" or "weight" or "price" or "value" or "stack limit" or "expiration date" or "booster category name"
             or "default select auto job and growType" or "default select auto growType"
@@ -874,7 +874,7 @@ public sealed class LocalPvfGiftBoxCatalog
             or "only use level up spec target character" or "variable need material" or "material count" or "materials"
             or "upgrade ticket group no"
             or "minimum rank" or "smart drop group id"
-            or "force insert avatar option" or "equipment random option" when isClient110=>true,
+            or "force insert avatar option" or "equipment random option" or "effective random option booster" when isClient110=>true,
         // These source deadlines are parsed by LocalPvfGiftItemTemplates and enforced on the saved instance.
         "daily delete item" or "weekly delete item" or "fatiguetime monthly delete"=>true,
         "booster category num" or "booster selection num"=>IsSelectionType(type),

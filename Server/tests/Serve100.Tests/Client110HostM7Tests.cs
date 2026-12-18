@@ -207,10 +207,10 @@ public static class Client110HostM7Tests
         var quickSlotView = consumableView with { Slot = 3 };
         var materialView = consumableView with { Slot = 121 };
         var equipTabView = consumableView with { Slot = 10 };
-        Check.Equal(195, Client110MallGiftPackets.LotteryAccepted188(65, consumableView, material: true).Length);
-        Check.Equal(195, Client110MallGiftPackets.LotteryAccepted188(65, quickSlotView, material: true).Length);
-        Check.Equal(195, Client110MallGiftPackets.LotteryAccepted188(65, materialView, material: true).Length);
-        Check.Equal(195, Client110MallGiftPackets.LotteryAccepted188(65, equipTabView, material: false).Length);
+        Check.Equal(Client110MallGiftPackets.LotteryAcceptedNonAvatarBytes, Client110MallGiftPackets.LotteryAccepted188(65, consumableView, material: true).Length);
+        Check.Equal(Client110MallGiftPackets.LotteryAcceptedNonAvatarBytes, Client110MallGiftPackets.LotteryAccepted188(65, quickSlotView, material: true).Length);
+        Check.Equal(Client110MallGiftPackets.LotteryAcceptedNonAvatarBytes, Client110MallGiftPackets.LotteryAccepted188(65, materialView, material: true).Length);
+        Check.Equal(Client110MallGiftPackets.LotteryAcceptedNonAvatarBytes, Client110MallGiftPackets.LotteryAccepted188(65, equipTabView, material: false).Length);
         Check.Throws<ProtocolException>(() => Client110MallGiftPackets.LotteryAccepted188(65, equipTabView, material: true));
         Check.Throws<ProtocolException>(() => Client110MallGiftPackets.LotteryAccepted188(65, consumableView, material: false));
 
@@ -596,9 +596,9 @@ public static class Client110HostM7Tests
         Check.Equal("LocalAuraSkinUsed", result.Outcome);
         Check.Bytes(Convert.FromHexString("01030000E3000000"), harness.Sent.First().Body);
         Check.True(harness.LastCommand is LocalAuraSkinCommand { Source: 3, Target: 33 });
-        var petWorn = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body.Length == 3 + 2 * 188);
+        var petWorn = harness.Sent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body.Length == 3 + 2 * Client110AssetsPackets.ItemRowBytes);
         Check.Equal((byte)3, petWorn.Body[0]);
-        Check.Equal((byte)33, petWorn.Body[3 + 188]);
+        Check.Equal((byte)33, petWorn.Body[3 + Client110AssetsPackets.ItemRowBytes]);
         Check.True(harness.Sent.Any(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 0));
 
         harness.ClearSent();
@@ -1513,7 +1513,7 @@ public static class Client110HostM7Tests
         byte[] avatarDelta = Client110MallGiftPackets.AvatarWorn188([wornAvatarView]);
         Check.Equal((byte)3, avatarDelta[0]);
         Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(avatarDelta.AsSpan(1)));
-        // 1 worn avatar (188 + 12 suffix) + 11 empty delete rows (11 * 188)
+        // 1 worn avatar (Client110AssetsPackets.ItemRowBytes + 12 suffix) + 11 empty delete rows (11 * Client110AssetsPackets.ItemRowBytes)
         Check.Equal(3 + 12 * Client110AssetsPackets.ItemRowBytes + 12, avatarDelta.Length);
 
         var petViewForWorn = new LocalCreatureView(

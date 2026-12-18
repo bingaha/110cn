@@ -67,7 +67,7 @@ public sealed partial class LocalExpertJobCatalog
         // Special output owners must not silently fall through to ordinary equipment quantities.
         Require(Section(text,fields,"disjoint item").Length==0&&Section(text,fields,"independent disjoint").Length==0,"special disassembly output");
         uint rarity=Scalar(text,fields,"rarity"),minimum=Scalar(text,fields,"minimum level",false),grade=Scalar(text,fields,"grade",false);
-        Require(rarity<=7&&minimum<=255&&grade<=255,"equipment disassembly grade");
+        Require(rarity<=8&&minimum<=255&&grade<=255,"equipment disassembly grade");
         return new(id,(byte)rarity,(byte)Math.Max(1,grade==0?minimum:grade),Section(text,fields,"custom ability type")=="`warriors dungeon`")
             {MinimumLevel=(byte)minimum,ResourceGrade=(byte)grade,BossDrop=Section(text,fields,"item category")=="`boss drop`"};
     }
@@ -81,7 +81,7 @@ public sealed partial class LocalExpertJobCatalog
         var rows=ImmutableArray.CreateBuilder<LocalExpertJobDisassemblyRow>();
         for(int i=0;i<values.Length;i+=8)
         {
-            Require(values[i] is >=0 and <255&&values[i+1] is >=0 and <=7&&values[i+2] is >=0 and <=2&&values[i+3]>0&&values[i+4]>0
+            Require(values[i] is >=0 and <255&&values[i+1] is >=0 and <=8&&values[i+2] is >=0 and <=2&&values[i+3]>0&&values[i+4]>0
                 &&values[i+7] is >=0 and <=100,"disassembly result row");
             rows.Add(new((byte)Integer(values[i]),(byte)Integer(values[i+1]),(byte)Integer(values[i+2]),Integer(values[i+3]),values[i+4],
                 Integer(values[i+5]),Integer(values[i+6]),(byte)Integer(values[i+7])));

@@ -14,7 +14,7 @@ internal static class Client110M1Tests
         yield return ("110CN Roster tail[64] ShowcasePosition, Job 16 Archer compatibility and Select questId bounds", RosterShowcaseJob16AndSelectBounds);
         yield return ("110CN N24 Town supports multi-character batch and single-character reuse", TownMultiCharacterBatch);
         yield return ("110CN Mode0 and Roster emit 35B equipment summaries and preserve 0-item byte identity", Mode0AndRosterEquipmentSummary35);
-        yield return ("110CN C197/N173 GameOptions 506B save validation and 518B/1118B restore layouts", GameOptions506RoundTrip);
+        yield return ("110CN C197/N173 GameOptions 510B save validation and 522B/1122B restore layouts", GameOptions510RoundTrip);
         yield return ("110CN C198 Hotkey 6+len and C368 QuickChat 306B decoders enforce tail flags and bounds", HotkeyAndQuickChatDecoders);
         yield return ("110CN C1417/N1352 Cinematic 40000-bit bitmap and C498 QuestNotifications <65535 bounds", CinematicAndQuestNotificationBounds);
         yield return ("110CN live-capture auxiliary ACK constants (op 2, 140, 666, 707)", AuxiliaryAckConstants);
@@ -159,6 +159,12 @@ internal static class Client110M1Tests
         Check.Equal((byte)2, Client110EntryPackets.ReadCreateGrowType(16, [0, 0, 0, 0, 0, 0, 255, 0, 2, 0, 0, 0]));
         Check.True(Client110EntryPackets.IsSupportedCreateOptions(16, [1, 2, 0, 0, 0, 255, 0, 0, 0]), "Archer 9B C5 options");
         Check.Equal((byte)0, Client110EntryPackets.ReadCreateGrowType(16, [1, 2, 0, 0, 0, 255, 0, 0, 0]));
+        Check.True(Client110EntryPackets.IsSupportedCreateOptions(16, [0, 0, 0, 0, 255, 0, 2, 1, 0, 0]), "34.3.5.6 10B C5 options");
+        Check.Equal((byte)2, Client110EntryPackets.ReadCreateGrowType(16, [0, 0, 0, 0, 255, 0, 2, 1, 0, 0]));
+        Check.Equal((byte)1, Client110EntryPackets.ReadCreateEventMode(16, [0, 0, 0, 0, 255, 0, 2, 1, 0, 0]));
+        Check.True(!Client110EntryPackets.IsSupportedCreateOptions(16, [0, 0, 0, 0, 255, 0, 6, 0, 0, 0]), "34.3.5.6 growType=6 rejected");
+        Check.True(!Client110EntryPackets.IsSupportedCreateOptions(16, [0, 0, 0, 0, 255, 0, 1, 3, 0, 0]), "34.3.5.6 eventMode=3 rejected");
+        Check.True(!Client110EntryPackets.IsSupportedCreateOptions(16, [0, 0, 0, 0, 255, 0, 1, 0, 1, 0]), "34.3.5.6 non-zero option tail rejected");
 
         var badJob = CreateHero(id: 4, name: "BadJobX", job: 17);
         Check.Throws<ProtocolException>(() => Client110EntryPackets.Roster([badJob]));
@@ -227,8 +233,8 @@ internal static class Client110M1Tests
         var bareHero = CreateHero();
         byte[] bareMode0 = Client110EntryPackets.Mode0(bareHero);
         byte[] bareRoster = Client110EntryPackets.Roster([bareHero]);
-        // Must remain 100% byte-length compatible with existing 0-item tests (344B Mode0, 126B Roster)
-        Check.Equal(344, bareMode0.Length);
+        // 34.3.5.6 grows Mode0 only by the 14B profile header (358B); roster is unchanged.
+        Check.Equal(358, bareMode0.Length);
         Check.Equal(126, bareRoster.Length);
 
         var weapon = new LocalEquipmentView(12, 1002003, 12345, 35, new byte[119])
@@ -298,46 +304,47 @@ internal static class Client110M1Tests
         return Task.CompletedTask;
     }
 
-    private static Task GameOptions506RoundTrip()
+    private static Task GameOptions510RoundTrip()
     {
         var opts = new byte[Client110PreferencePackets.GameOptionBytes];
         for (int i = 0; i < opts.Length; i++) opts[i] = (byte)((i * 7 + 3) & 0xFF);
 
-        // C197 valid 510B payload
-        byte[] save510 = new PacketWriter(510).U32(506).Raw(opts).Bytes();
-        byte[] parsed = Client110PreferencePackets.ReadGameOptionsSave(save510);
+        // C197 valid 514B payload
+        byte[] save514 = new PacketWriter(Client110PreferencePackets.GameOptionSaveBytes)
+            .U32((uint)Client110PreferencePackets.GameOptionBytes).Raw(opts).Bytes();
+        byte[] parsed = Client110PreferencePackets.ReadGameOptionsSave(save514);
         Check.Bytes(opts, parsed);
 
         // Reject 100-cap 376B, wrong length, and wrong length prefix
         Check.Throws<ProtocolException>(() => Client110PreferencePackets.ReadGameOptionsSave(new PacketWriter(376).U32(372).Raw(new byte[372]).Bytes()));
-        Check.Throws<ProtocolException>(() => Client110PreferencePackets.ReadGameOptionsSave(new byte[509]));
-        Check.Throws<ProtocolException>(() => Client110PreferencePackets.ReadGameOptionsSave(new byte[511]));
-        byte[] badPrefix = new PacketWriter(510).U32(505).Raw(opts).Bytes();
+        Check.Throws<ProtocolException>(() => Client110PreferencePackets.ReadGameOptionsSave(new byte[Client110PreferencePackets.GameOptionSaveBytes - 1]));
+        Check.Throws<ProtocolException>(() => Client110PreferencePackets.ReadGameOptionsSave(new byte[Client110PreferencePackets.GameOptionSaveBytes + 1]));
+        byte[] badPrefix = new PacketWriter(Client110PreferencePackets.GameOptionSaveBytes).U32(509).Raw(opts).Bytes();
         Check.Throws<ProtocolException>(() => Client110PreferencePackets.ReadGameOptionsSave(badPrefix));
 
-        // N173 without quick-chat: 518B
-        byte[] restore518 = Client110PreferencePackets.RestoreGameOptions(opts);
-        Check.Equal(518, restore518.Length);
-        Check.Equal(506u, BinaryPrimitives.ReadUInt32LittleEndian(restore518.AsSpan(0, 4)));
-        Check.Bytes(opts, restore518.AsSpan(4, 506).ToArray());
-        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(restore518.AsSpan(510, 4)));
-        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(restore518.AsSpan(514, 4)));
+        // N173 without quick-chat: 522B
+        byte[] restore522 = Client110PreferencePackets.RestoreGameOptions(opts);
+        Check.Equal(522, restore522.Length);
+        Check.Equal(510u, BinaryPrimitives.ReadUInt32LittleEndian(restore522.AsSpan(0, 4)));
+        Check.Bytes(opts, restore522.AsSpan(4, 510).ToArray());
+        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(restore522.AsSpan(514, 4)));
+        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(restore522.AsSpan(518, 4)));
 
-        // N173 with both quick-chat blocks: 1118B
+        // N173 with both quick-chat blocks: 1122B
         byte[] qc0 = MakeValidQuickChatBlock("hi0");
         byte[] qc1 = MakeValidQuickChatBlock("hi1");
-        byte[] restore1118 = Client110PreferencePackets.RestoreGameOptions(opts, qc0, qc1);
-        Check.Equal(1118, restore1118.Length);
-        Check.Equal(300u, BinaryPrimitives.ReadUInt32LittleEndian(restore1118.AsSpan(510, 4)));
-        Check.Bytes(qc0, restore1118.AsSpan(514, 300).ToArray());
-        Check.Equal(300u, BinaryPrimitives.ReadUInt32LittleEndian(restore1118.AsSpan(814, 4)));
-        Check.Bytes(qc1, restore1118.AsSpan(818, 300).ToArray());
+        byte[] restore1122 = Client110PreferencePackets.RestoreGameOptions(opts, qc0, qc1);
+        Check.Equal(1122, restore1122.Length);
+        Check.Equal(300u, BinaryPrimitives.ReadUInt32LittleEndian(restore1122.AsSpan(514, 4)));
+        Check.Bytes(qc0, restore1122.AsSpan(518, 300).ToArray());
+        Check.Equal(300u, BinaryPrimitives.ReadUInt32LittleEndian(restore1122.AsSpan(818, 4)));
+        Check.Bytes(qc1, restore1122.AsSpan(822, 300).ToArray());
 
-        // N173 with only first quick-chat block: 1118B with second zeroed
+        // N173 with only first quick-chat block: 1122B with second zeroed
         byte[] restoreHalf = Client110PreferencePackets.RestoreGameOptions(opts, qc0, []);
-        Check.Equal(1118, restoreHalf.Length);
-        Check.Equal(300u, BinaryPrimitives.ReadUInt32LittleEndian(restoreHalf.AsSpan(814, 4)));
-        Check.Bytes(new byte[300], restoreHalf.AsSpan(818, 300).ToArray());
+        Check.Equal(1122, restoreHalf.Length);
+        Check.Equal(300u, BinaryPrimitives.ReadUInt32LittleEndian(restoreHalf.AsSpan(818, 4)));
+        Check.Bytes(new byte[300], restoreHalf.AsSpan(822, 300).ToArray());
 
         // Invalid option or quick-chat inputs throw ArgumentException
         Check.Throws<ArgumentException>(() => Client110PreferencePackets.RestoreGameOptions(new byte[372]));

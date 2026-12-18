@@ -86,13 +86,13 @@ public static class Client110HostWeiyangTests
         Check.Equal(OddTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(rowWorn200.Slice(2, 4)));
         // +0x80 (+128): 16B odd option block (type=6, value=-30 => 0xE2=226)
         Check.Bytes([6, 0, 0, 0, 226, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], rowWorn200.Slice(0x80, 16).ToArray());
-        Check.True(rowWorn200.Slice(153, 35).IndexOfAnyExcept((byte)0) < 0, "188B odd row trailing 35B must be zero");
+        Check.True(rowWorn200.Slice(153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "188B odd row trailing 35B must be zero");
 
         ReadOnlySpan<byte> rowVirtual201 = n13Odd.AsSpan(3 + 2 * Client110WeiyangPackets.ItemRowBytes, Client110WeiyangPackets.ItemRowBytes);
         Check.Equal((ushort)201, BinaryPrimitives.ReadUInt16LittleEndian(rowVirtual201.Slice(0, 2)));
         Check.Equal(VirtualOddTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(rowVirtual201.Slice(2, 4)));
         Check.Bytes([6, 0, 0, 0, 25, 0, 0, 0], rowVirtual201.Slice(0x80, 8).ToArray());
-        Check.True(rowVirtual201.Slice(153, 35).IndexOfAnyExcept((byte)0) < 0, "188B virtual worn odd row trailing 35B must be zero");
+        Check.True(rowVirtual201.Slice(153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "188B virtual worn odd row trailing 35B must be zero");
 
         // N13(list=48): preserves +0x78 (+120) completedTrades and +0x80 (+128) 16B compass block verbatim.
         byte[] n13Compass = Client110WeiyangPackets.Inventory(48, [compassRow]);
@@ -106,7 +106,7 @@ public static class Client110HostWeiyangTests
         Check.Bytes([1, 2, 3, 4, 5, 6, 7, 8], cRow.Slice(0x80, 8).ToArray());       // +0x80 buffs
         Check.Equal((byte)21, cRow[0x80 + 9]);                                       // +0x89 normalMonsterCount
         Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(cRow.Slice(0x80 + 10, 2))); // +0x8A fusion power
-        Check.True(cRow.Slice(153, 35).IndexOfAnyExcept((byte)0) < 0, "188B compass row trailing 35B must be zero");
+        Check.True(cRow.Slice(153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "188B compass row trailing 35B must be zero");
 
         // Empty N13 containers are 3B [list, 0, 0] (no capacity header, no trailing byte).
         Check.Bytes([47, 0, 0], Client110WeiyangPackets.Inventory(47, []));
@@ -126,7 +126,7 @@ public static class Client110HostWeiyangTests
         byte[] n14Mixed = Client110WeiyangPackets.ItemRows(47, [new(ImmutableArray.Create(deleteRaw153)), bagOddRow]);
         Check.Equal(3 + 2 * Client110WeiyangPackets.ItemRowBytes, n14Mixed.Length);
         Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(n14Mixed.AsSpan(3 + 2, 4)));
-        Check.Equal(OddTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(n14Mixed.AsSpan(3 + 188 + 2, 4)));
+        Check.Equal(OddTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(n14Mixed.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 2, 4)));
 
         // N1927 preview (189B = [0] + 188B) and clear (1B = [1]).
         byte[] preview = Client110WeiyangPackets.EnterableCompass(compassRow.Raw.AsSpan());
@@ -134,7 +134,7 @@ public static class Client110HostWeiyangTests
         Check.Equal((byte)0, preview[0]);
         Check.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(preview.AsSpan(1 + 0x78, 4)));
         Check.Bytes([1, 2, 3, 4, 5, 6, 7, 8], preview.AsSpan(1 + 0x80, 8).ToArray());
-        Check.True(preview.AsSpan(1 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "189B N1927 trailing 35B must be zero");
+        Check.True(preview.AsSpan(1 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "189B N1927 trailing 35B must be zero");
         Check.Bytes([1], Client110WeiyangPackets.EnterableCompassCleared());
 
         // N1926 active ticket (18B).
@@ -175,17 +175,17 @@ public static class Client110HostWeiyangTests
             Check.Equal(3 + 2 * Client110WeiyangPackets.ItemRowBytes, n13Odd.Body.Length);
             Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(n13Odd.Body.AsSpan(1, 2)));
             Check.Equal((ushort)0, BinaryPrimitives.ReadUInt16LittleEndian(n13Odd.Body.AsSpan(3, 2)));
-            Check.Equal((ushort)200, BinaryPrimitives.ReadUInt16LittleEndian(n13Odd.Body.AsSpan(3 + 188, 2)));
-            Check.Equal(OddTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(n13Odd.Body.AsSpan(3 + 188 + 2, 4)));
-            Check.Bytes([6, 0, 0, 0, 226, 0, 0, 0], n13Odd.Body.AsSpan(3 + 188 + 0x80, 8).ToArray());
-            Check.True(n13Odd.Body.AsSpan(3 + 188 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "Login N13(47) slot 200 tail must be zero");
+            Check.Equal((ushort)200, BinaryPrimitives.ReadUInt16LittleEndian(n13Odd.Body.AsSpan(3 + Client110AssetsPackets.ItemRowBytes, 2)));
+            Check.Equal(OddTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(n13Odd.Body.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 2, 4)));
+            Check.Bytes([6, 0, 0, 0, 226, 0, 0, 0], n13Odd.Body.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 0x80, 8).ToArray());
+            Check.True(n13Odd.Body.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "Login N13(47) slot 200 tail must be zero");
 
             var n13Compass = h.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body.Length >= 3 && p.Body[0] == 48);
             Check.Equal(3 + Client110WeiyangPackets.ItemRowBytes, n13Compass.Body.Length);
             Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(n13Compass.Body.AsSpan(1, 2)));
             Check.Equal((ushort)3, BinaryPrimitives.ReadUInt16LittleEndian(n13Compass.Body.AsSpan(3, 2)));
             Check.Equal(CompassTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(n13Compass.Body.AsSpan(5, 4)));
-            Check.True(n13Compass.Body.AsSpan(3 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "Login N13(48) tail must be zero");
+            Check.True(n13Compass.Body.AsSpan(3 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "Login N13(48) tail must be zero");
 
             // C19 jade move (47:0 -> 47:200) and compass move (48:3 -> 48:5) refresh 188B N13(47/48).
             h.Sent.Clear();
@@ -214,7 +214,7 @@ public static class Client110HostWeiyangTests
             var movedOdd = h.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 47);
             Check.Equal(3 + 2 * Client110WeiyangPackets.ItemRowBytes, movedOdd.Body.Length);
             Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(movedOdd.Body.AsSpan(3, 2)));
-            Check.Equal((ushort)200, BinaryPrimitives.ReadUInt16LittleEndian(movedOdd.Body.AsSpan(3 + 188, 2)));
+            Check.Equal((ushort)200, BinaryPrimitives.ReadUInt16LittleEndian(movedOdd.Body.AsSpan(3 + Client110AssetsPackets.ItemRowBytes, 2)));
         }
 
         // Scenario B: Channel 69 SpecialLobby login (account.Phase remains Selected, LocalEntrySpecialLobbyLoading).
@@ -282,14 +282,14 @@ public static class Client110HostWeiyangTests
             Check.Bytes([48, 1, 0], n14Preview.Body[..3]);
             Check.Equal((ushort)3, BinaryPrimitives.ReadUInt16LittleEndian(n14Preview.Body.AsSpan(3, 2)));
             Check.Equal(CompassTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(n14Preview.Body.AsSpan(5, 4)));
-            Check.True(n14Preview.Body.AsSpan(3 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "C1782 preview N14(48) must be 188B");
+            Check.True(n14Preview.Body.AsSpan(3 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "C1782 preview N14(48) must be 188B");
 
             var n1927 = h.Sent.Single(p => p.Class == 0 && p.Opcode == 1927);
-            Check.Equal(189, n1927.Body.Length);
+            Check.Equal(1 + Client110AssetsPackets.ItemRowBytes, n1927.Body.Length);
             Check.Equal((byte)0, n1927.Body[0]);
             Check.Equal(1, BinaryPrimitives.ReadInt32LittleEndian(n1927.Body.AsSpan(1 + 0x78, 4)));
             Check.Bytes([1, 2, 3, 4, 5, 6, 7, 8], n1927.Body.AsSpan(1 + 0x80, 8).ToArray());
-            Check.True(n1927.Body.AsSpan(1 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "C1782 preview N1927 must be 189B");
+            Check.True(n1927.Body.AsSpan(1 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "C1782 preview N1927 must be 189B");
             Check.Bytes([1, 0, 0, 0, 0, 0, 3, 0, 0, 0], h.Sent.Single(p => p.Class == 1 && p.Opcode == 1782).Body);
 
             // C1782 op=1 (cancel)
@@ -318,19 +318,19 @@ public static class Client110HostWeiyangTests
             Check.Bytes([0, 2, 0], bagDelta[..3]);
             Check.Equal(3 + 2 * Client110AssetsPackets.ItemRowBytes, bagDelta.Length); // 188B gold row + 188B material row
             Check.Equal(90u, BinaryPrimitives.ReadUInt32LittleEndian(bagDelta.AsSpan(3 + 6, 4)));
-            Check.Equal((ushort)65, BinaryPrimitives.ReadUInt16LittleEndian(bagDelta.AsSpan(3 + 188, 2)));
-            Check.Equal(7u, BinaryPrimitives.ReadUInt32LittleEndian(bagDelta.AsSpan(3 + 188 + 6, 4)));
-            Check.True(bagDelta.AsSpan(3 + 188 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "C1783 N14(0) row must be 188B");
+            Check.Equal((ushort)65, BinaryPrimitives.ReadUInt16LittleEndian(bagDelta.AsSpan(3 + Client110AssetsPackets.ItemRowBytes, 2)));
+            Check.Equal(7u, BinaryPrimitives.ReadUInt32LittleEndian(bagDelta.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 6, 4)));
+            Check.True(bagDelta.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "C1783 N14(0) row must be 188B");
 
             var oddDelta = n14List[1].Body;
             Check.Bytes([47, 3, 0], oddDelta[..3]);
             Check.Equal(3 + 3 * Client110WeiyangPackets.ItemRowBytes, oddDelta.Length);
             Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(oddDelta.AsSpan(3 + 2, 4)));
-            Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(oddDelta.AsSpan(3 + 188 + 2, 4)));
-            Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(oddDelta.AsSpan(3 + 2 * 188, 2)));
-            Check.Equal(OddTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(oddDelta.AsSpan(3 + 2 * 188 + 2, 4)));
-            Check.Bytes([6, 0, 0, 0, 226, 0, 0, 0], oddDelta.AsSpan(3 + 2 * 188 + 0x80, 8).ToArray());
-            Check.True(oddDelta.AsSpan(3 + 2 * 188 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "C1783 N14(47) result row must be 188B");
+            Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(oddDelta.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 2, 4)));
+            Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(oddDelta.AsSpan(3 + 2 * Client110AssetsPackets.ItemRowBytes, 2)));
+            Check.Equal(OddTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(oddDelta.AsSpan(3 + 2 * Client110AssetsPackets.ItemRowBytes + 2, 4)));
+            Check.Bytes([6, 0, 0, 0, 226, 0, 0, 0], oddDelta.AsSpan(3 + 2 * Client110AssetsPackets.ItemRowBytes + 0x80, 8).ToArray());
+            Check.True(oddDelta.AsSpan(3 + 2 * Client110AssetsPackets.ItemRowBytes + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "C1783 N14(47) result row must be 188B");
             Check.Bytes([1, 0, 0, 0, 0, 2, 0, 0, 0], h.Sent.Single(p => p.Class == 1 && p.Opcode == 1783).Body);
 
             // C1784 (odd seal): consumes material to 0 (cleared slot in list=0) and updates sealed jade in list=47 (both 188B).
@@ -378,7 +378,7 @@ public static class Client110HostWeiyangTests
             Check.Equal(3 + Client110WeiyangPackets.ItemRowBytes, n14Compass1822.Body.Length);
             Check.Equal((byte)48, n14Compass1822.Body[0]);
             Check.Equal((ushort)18, BinaryPrimitives.ReadUInt16LittleEndian(n14Compass1822.Body.AsSpan(3 + 0x80 + 10, 2)));
-            Check.True(n14Compass1822.Body.AsSpan(3 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "C1822 N14(48) must be 188B");
+            Check.True(n14Compass1822.Body.AsSpan(3 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "C1822 N14(48) must be 188B");
             Check.Bytes([1, 0, 0, 0, 0, 3, 0, 0, 0], h.Sent.Single(p => p.Class == 1 && p.Opcode == 1822).Body);
 
             // C1823 (compass fusion): consumes jade (188B N14 list=47 clear) and updates compass (188B N14 list=48)
@@ -503,7 +503,7 @@ public static class Client110HostWeiyangTests
         Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, wornN14.Length);
         Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(wornN14.AsSpan(3, 2)));
         Check.Equal(WornWeaponTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(wornN14.AsSpan(5, 4)));
-        Check.True(wornN14.AsSpan(3 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "Worn N14(list=3) row tail must be zero");
+        Check.True(wornN14.AsSpan(3 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "Worn N14(list=3) row tail must be zero");
 
         byte[] n28 = h.Sent[n28Idx].Body;
         Check.Equal(41, n28.Length);
@@ -650,14 +650,14 @@ public static class Client110HostWeiyangTests
             Check.Bytes([47, 1, 0], seq62[4].Body[..3]);
             Check.Equal((ushort)5, BinaryPrimitives.ReadUInt16LittleEndian(seq62[4].Body.AsSpan(3, 2)));
             Check.Bytes([6, 0, 0, 0, 226, 0, 0, 0], seq62[4].Body.AsSpan(3 + 0x80, 8).ToArray());
-            Check.True(seq62[4].Body.AsSpan(3 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "Settlement N14(47) tail must be zero");
+            Check.True(seq62[4].Body.AsSpan(3 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "Settlement N14(47) tail must be zero");
 
             // 188B N14(list=48): compass slot 4
             Check.Equal((ushort)14, seq62[5].Opcode);
             Check.Equal(3 + Client110WeiyangPackets.ItemRowBytes, seq62[5].Body.Length);
             Check.Bytes([48, 1, 0], seq62[5].Body[..3]);
             Check.Equal((ushort)4, BinaryPrimitives.ReadUInt16LittleEndian(seq62[5].Body.AsSpan(3, 2)));
-            Check.True(seq62[5].Body.AsSpan(3 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "Settlement N14(48) tail must be zero");
+            Check.True(seq62[5].Body.AsSpan(3 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "Settlement N14(48) tail must be zero");
             Check.True(seq62.All(p => p.Opcode != 31), "Deferred Weiyang result must not emit duplicate N31 after N34/N35");
         }
     }

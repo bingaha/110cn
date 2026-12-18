@@ -68,7 +68,7 @@ public static class Client110PreferencePackets
     public const int DungeonAndLifeBuildBytes = 37;
     private static readonly Encoding NameEncoding = CreateNameEncoding();
 
-    public const int GameOptionBytes = 506;              // Native 0x1FA (expanded from 100-cap 372B)
+    public const int GameOptionBytes = 510;              // 34.3.5.6 native 0x1FE (expanded from 100-cap 372B via 506B)
     public const int GameOptionSaveBytes = GameOptionBytes + 4;
     public const int QuickChatBlockBytes = LocalQuickChatPackets.BlockLength;
     public const int QuickChatSaveBytes = 1 + 4 + QuickChatBlockBytes + 1; // 306B (+1B isPerChar)
@@ -81,7 +81,7 @@ public static class Client110PreferencePackets
     public const int DungeonAndLifeTutorialBytes = 5;    // U32(tutorialId) + U8(step)
     public const ushort QuestNotificationMaxIdExclusive = ushort.MaxValue;
 
-    // Native C197 (0x4289677 / 0x428a416): U32(506) + Raw(506) = 510B.
+    // Native C197 (0x4A84AE0 / 34.3.5.6): U32(510) + Raw(510) = 514B.
     public static byte[] ReadGameOptionsSave(ReadOnlySpan<byte> body)
     {
         if (body.Length != GameOptionSaveBytes || BinaryPrimitives.ReadUInt32LittleEndian(body) != GameOptionBytes)
@@ -90,12 +90,12 @@ public static class Client110PreferencePackets
     }
 
     // Native N173 (0x3fd9a90 -> 0x4288fe0 + 0x4289df0):
-    // U32(506) + Raw(506) + 2 * (U32(0|300) + Raw(0|300)) = 518B or 1118B.
+    // U32(510) + Raw(510) + 2 * (U32(0|300) + Raw(0|300)) = 522B or 1122B.
     public static byte[] RestoreGameOptions(ReadOnlySpan<byte> options506,
         ReadOnlySpan<byte> quickChat0 = default, ReadOnlySpan<byte> quickChat1 = default)
     {
         if (options506.Length != GameOptionBytes)
-            throw new ArgumentException("Expected 506-byte 110CN game option snapshot", nameof(options506));
+            throw new ArgumentException("Expected 510-byte 110CN game option snapshot", nameof(options506));
         if (!quickChat0.IsEmpty && !LocalQuickChatPackets.ValidBlock(quickChat0)
             || !quickChat1.IsEmpty && !LocalQuickChatPackets.ValidBlock(quickChat1))
             throw new ArgumentException("Expected absent or complete 110CN quick chat blocks");
@@ -115,7 +115,7 @@ public static class Client110PreferencePackets
         return body;
     }
 
-    // Native N173 (0x3fd9a90 -> 0x4288fe0 + 0x4289df0) with 0B options triggers native default 506B
+    // Native N173 (0x3fd9a90 -> 0x4288fe0 + 0x4289df0) with 0B options triggers native default 510B
     // generation (0x5cf2810), sets [OptionManager+0]=1, and causes the client to save via C197.
     public static byte[] EmptyGameOptions(ReadOnlySpan<byte> quickChat0 = default, ReadOnlySpan<byte> quickChat1 = default)
     {

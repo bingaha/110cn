@@ -162,14 +162,14 @@ public static class Client110RouteArchitectureTests
 
             Check.Equal("LocalAuraSkinUsed", result.Outcome);
             Check.Equal(((byte)0, (ushort)2, (byte)1), (replies[0].Class, replies[0].Opcode, replies[0].Body[0]));
-            const int maskOffset = 5 + 61 + 2 + 8 + 4 + LocalEntryPackets.StatsBytes;
+            int maskOffset = 5 + Client110EntryPackets.Mode1HeaderBytes + 2 + 8 + 4 + LocalEntryPackets.StatsBytes;
             Check.Equal(target == 33 ? 32 : 8, replies[0].Body[maskOffset] & (8 | 32));
             Check.Equal(((byte)1, (ushort)857), (replies[1].Class, replies[1].Opcode));
             Check.Equal($"01{target:X2}00", Convert.ToHexString(replies[1].Body));
-            Check.Equal(((byte)0, (ushort)13, 5 + 2 * 188),
+            Check.Equal(((byte)0, (ushort)13, 5 + 2 * Client110AssetsPackets.ItemRowBytes),
                 (replies[2].Class, replies[2].Opcode, replies[2].Body.Length));
             var petWorn = replies.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 3
-                && p.Body.Length == 3 + (target == 33 ? 2 : 1) * 188);
+                && p.Body.Length == 3 + (target == 33 ? 2 : 1) * Client110AssetsPackets.ItemRowBytes);
             Check.Equal((byte)(target == 33 ? 2 : 1), petWorn.Body[1]);
             Check.Equal(((byte)0, (ushort)2, (byte)0), (replies[^1].Class, replies[^1].Opcode, replies[^1].Body[0]));
         }

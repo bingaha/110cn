@@ -106,20 +106,20 @@ public static class Client110HostM8Tests
         Check.Equal((ushort)15, BinaryPrimitives.ReadUInt16LittleEndian(wornN14.AsSpan(1, 2)));
 
         // Slot 12 (weapon template 20, durability 45) is row 0; slot 14 (armor template 30, durability 50) is row 2.
-        ReadOnlySpan<byte> slot12Row = wornN14.AsSpan(3 + 0 * 188, 188);
+        ReadOnlySpan<byte> slot12Row = wornN14.AsSpan(3 + 0 * Client110AssetsPackets.ItemRowBytes, Client110AssetsPackets.ItemRowBytes);
         Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(slot12Row.Slice(0, 2)));
         Check.Equal(20u, BinaryPrimitives.ReadUInt32LittleEndian(slot12Row.Slice(2, 4)));
         Check.Equal((ushort)45, BinaryPrimitives.ReadUInt16LittleEndian(slot12Row.Slice(11, 2)));
-        Check.True(slot12Row.Slice(153, 35).IndexOfAnyExcept((byte)0) < 0, "Slot 12 188B row must zero-fill trailing 35B");
+        Check.True(slot12Row.Slice(153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "Slot 12 188B row must zero-fill trailing 35B");
 
-        ReadOnlySpan<byte> slot14Row = wornN14.AsSpan(3 + 2 * 188, 188);
+        ReadOnlySpan<byte> slot14Row = wornN14.AsSpan(3 + 2 * Client110AssetsPackets.ItemRowBytes, Client110AssetsPackets.ItemRowBytes);
         Check.Equal((ushort)14, BinaryPrimitives.ReadUInt16LittleEndian(slot14Row.Slice(0, 2)));
         Check.Equal(30u, BinaryPrimitives.ReadUInt32LittleEndian(slot14Row.Slice(2, 4)));
         Check.Equal((ushort)50, BinaryPrimitives.ReadUInt16LittleEndian(slot14Row.Slice(11, 2)));
-        Check.True(slot14Row.Slice(153, 35).IndexOfAnyExcept((byte)0) < 0, "Slot 14 188B row must zero-fill trailing 35B");
+        Check.True(slot14Row.Slice(153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "Slot 14 188B row must zero-fill trailing 35B");
 
         // Unoccupied slot 13 (row 1) must be 0xFFFFFFFF delete row.
-        ReadOnlySpan<byte> slot13Row = wornN14.AsSpan(3 + 1 * 188, 188);
+        ReadOnlySpan<byte> slot13Row = wornN14.AsSpan(3 + 1 * Client110AssetsPackets.ItemRowBytes, Client110AssetsPackets.ItemRowBytes);
         Check.Equal((ushort)13, BinaryPrimitives.ReadUInt16LittleEndian(slot13Row.Slice(0, 2)));
         Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(slot13Row.Slice(2, 4)));
     }
@@ -203,7 +203,7 @@ public static class Client110HostM8Tests
             Check.Equal((byte)0xFF, n29[37 + 16]); // 110CN 22B spawn sentinel
 
             var wornN14 = c35Sent.Single(p => p.Class == 0 && p.Opcode == 14 && p.Body[0] == 3).Body;
-            Check.Equal(3 + 15 * 188, wornN14.Length);
+            Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, wornN14.Length);
             Check.Equal(20u, BinaryPrimitives.ReadUInt32LittleEndian(wornN14.AsSpan(3 + 2, 4)));
 
             var n36 = c35Sent.Single(p => p.Class == 0 && p.Opcode == 36).Body;
@@ -272,13 +272,13 @@ public static class Client110HostM8Tests
         Check.Equal(1, sent1.Count);
         Check.Equal((byte)0, sent1[0].Class);
         Check.Equal((ushort)14, sent1[0].Opcode);
-        Check.Equal(3 + 188, sent1[0].Body.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, sent1[0].Body.Length);
         Check.Equal((byte)3, sent1[0].Body[0]);
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(sent1[0].Body.AsSpan(1, 2)));
         Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(sent1[0].Body.AsSpan(3, 2)));
         Check.Equal(20u, BinaryPrimitives.ReadUInt32LittleEndian(sent1[0].Body.AsSpan(5, 4)));
         Check.Equal((ushort)44, BinaryPrimitives.ReadUInt16LittleEndian(sent1[0].Body.AsSpan(3 + 11, 2)));
-        Check.True(sent1[0].Body.AsSpan(3 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "C48 N14 188B tail must be zero");
+        Check.True(sent1[0].Body.AsSpan(3 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "C48 N14 188B tail must be zero");
 
         // 2) Un-trimmed 8B zero-padded C48 (slot 48%14=6, BlockSize=8) for armor slot 14 -> durability 50 -> 49.
         byte[] paddedSlot14 = [14, 0, 0, 0, 0, 0, 0, 0];
@@ -287,7 +287,7 @@ public static class Client110HostM8Tests
         Check.Equal(1, sent2.Count);
         Check.Equal((byte)0, sent2[0].Class);
         Check.Equal((ushort)14, sent2[0].Opcode);
-        Check.Equal(3 + 188, sent2[0].Body.Length);
+        Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, sent2[0].Body.Length);
         Check.Equal((ushort)14, BinaryPrimitives.ReadUInt16LittleEndian(sent2[0].Body.AsSpan(3, 2)));
         Check.Equal((ushort)49, BinaryPrimitives.ReadUInt16LittleEndian(sent2[0].Body.AsSpan(3 + 11, 2)));
 
@@ -353,13 +353,13 @@ public static class Client110HostM8Tests
             Check.Bytes(LocalEquipmentRepairPackets.Repaired(845u, 0, ushort.MaxValue), goldSent[0].Body);
 
             // Only the gold wallet and repaired bag weapon changed; coin stays intact.
-            Check.Equal(3 + 2 * 188, goldSent[1].Body.Length);
+            Check.Equal(3 + 2 * Client110AssetsPackets.ItemRowBytes, goldSent[1].Body.Length);
             Check.Equal(845u, BinaryPrimitives.ReadUInt32LittleEndian(goldSent[1].Body.AsSpan(3 + 6, 4)));
 
             // N14(list=3): 15 worn slots * 188B, slot 14 restored to full durability 50
-            Check.Equal(3 + 15 * 188, goldSent[2].Body.Length);
+            Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, goldSent[2].Body.Length);
             Check.Equal((byte)3, goldSent[2].Body[0]);
-            Check.Equal((ushort)50, BinaryPrimitives.ReadUInt16LittleEndian(goldSent[2].Body.AsSpan(3 + 2 * 188 + 11, 2)));
+            Check.Equal((ushort)50, BinaryPrimitives.ReadUInt16LittleEndian(goldSent[2].Body.AsSpan(3 + 2 * Client110AssetsPackets.ItemRowBytes + 11, 2)));
 
             // Without auto-repair contract, 110CN 8B auto-repair C23 returns 3B failure ACK23 [0,0,0] cleanly without disconnecting.
             byte[] autoRepair8 = Convert.FromHexString("00FFFFFFFF010000");
@@ -422,11 +422,11 @@ public static class Client110HostM8Tests
             Check.Equal(10, autoSent[0].Body.Length);
             Check.Bytes(LocalEquipmentRepairPackets.Repaired(500u, 0, ushort.MaxValue), autoSent[0].Body);
             Check.Equal((byte)0, autoSent[1].Body[0]);
-            Check.Equal(3 + 188, autoSent[1].Body.Length);
+            Check.Equal(3 + Client110AssetsPackets.ItemRowBytes, autoSent[1].Body.Length);
             Check.Equal((ushort)45, BinaryPrimitives.ReadUInt16LittleEndian(autoSent[1].Body.AsSpan(3 + 11, 2)));
             Check.Equal((byte)3, autoSent[2].Body[0]);
-            Check.Equal(3 + 15 * 188, autoSent[2].Body.Length);
-            Check.Equal((ushort)50, BinaryPrimitives.ReadUInt16LittleEndian(autoSent[2].Body.AsSpan(3 + 2 * 188 + 11, 2)));
+            Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, autoSent[2].Body.Length);
+            Check.Equal((ushort)50, BinaryPrimitives.ReadUInt16LittleEndian(autoSent[2].Body.AsSpan(3 + 2 * Client110AssetsPackets.ItemRowBytes + 11, 2)));
             Check.Equal((byte)1, autoHost.Character.Gameplay.CharacterServices.Slot6);
 
             // Legacy 7B auto-repair body remains accepted cleanly (Unchanged since already full durability).
@@ -631,7 +631,7 @@ public static class Client110HostM8Tests
                 {
                     Check.Equal(84, n1723.Body.Length);
                     n1723Count++;
-                    Check.True(killSent.Any(p => p.Class == 0 && p.Opcode == 13 && (p.Body.Length - 5) % 188 == 0),
+                    Check.True(killSent.Any(p => p.Class == 0 && p.Opcode == 13 && (p.Body.Length - 5) % Client110AssetsPackets.ItemRowBytes == 0),
                         "Abaddon floor mail must refresh 188B N13");
                 }
             }
@@ -721,7 +721,7 @@ public static class Client110HostM8Tests
             Check.Bytes([0, 0, 0, 0], n12.AsSpan(n12.Length - 4, 4).ToArray());
 
             var n13 = freeSent.Single(p => p.Class == 0 && p.Opcode == 13).Body;
-            Check.Equal(0, (n13.Length - 5) % 188);
+            Check.Equal(0, (n13.Length - 5) % Client110AssetsPackets.ItemRowBytes);
         }
 
         // Part C: Operation Hope Gate emits 6B N537 counter projection on C15 selector.

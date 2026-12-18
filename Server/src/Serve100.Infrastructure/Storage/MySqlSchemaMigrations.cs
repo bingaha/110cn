@@ -18,7 +18,7 @@ internal sealed record MySqlStorageState(Guid DatabaseId, string Modules, MySqlS
 
 internal static partial class MySqlSchemaMigrations
 {
-    internal const int FormatVersion = 16;
+    internal const int FormatVersion = 17;
     private static readonly string[] ModuleOrder = ["foundation", "counter", "adjustment", "local-entry", CloudAccountSchema.Module];
     internal static readonly MySqlTableDefinition StateTable = new("s9a1_storage_state", """
         CREATE TABLE `s9a1_storage_state` (
@@ -126,7 +126,7 @@ internal static partial class MySqlSchemaMigrations
             present = await MySqlSchemaValidator.ReadTablesAsync(db, token);
             var preRaidDefinitions=definitions.Where(table=>table!=MySqlSchemaDefinition.RentalBalance
                 &&table!=MySqlSchemaDefinition.ReceiptArchive&&table!=MySqlSchemaDefinition.QuickChat&&table!=MySqlSchemaDefinition.AssetIdentityLookup&&table!=MySqlSchemaDefinition.MailboxRows
-                &&table!=MySqlSchemaDefinition.InventoryAudit&&table!=MySqlSchemaDefinition.Client110Options&&table!=MySqlSchemaDefinition.RaidCharacterIdentities&&!MySqlSchemaDefinition.AuctionIndexTables.Contains(table)&&!MySqlSchemaDefinition.Format5Tables.Contains(table)&&!MySqlSchemaDefinition.RaidTables.Any(raid=>raid.Name==table.Name)).ToArray();
+                &&table!=MySqlSchemaDefinition.InventoryAudit&&table!=MySqlSchemaDefinition.Client110Options&&table.Name!="local_happy_points"&&table!=MySqlSchemaDefinition.RaidCharacterIdentities&&!MySqlSchemaDefinition.AuctionIndexTables.Contains(table)&&!MySqlSchemaDefinition.Format5Tables.Contains(table)&&!MySqlSchemaDefinition.RaidTables.Any(raid=>raid.Name==table.Name)).ToArray();
             await UpgradeReceiptDigestsAsync(db, present, preRaidDefinitions, state.Phase == MySqlStoragePhase.Preparing, token);
             await UpgradeReceiptGenerationsAsync(db, present, preRaidDefinitions, state.Phase == MySqlStoragePhase.Preparing, token);
             present = await MySqlSchemaValidator.ReadTablesAsync(db, token);
@@ -203,6 +203,7 @@ internal static partial class MySqlSchemaMigrations
             await ExecuteAsync(db,"UPDATE s9a1_storage_state SET format_version=14 WHERE singleton=1 AND format_version=13",token);
             await ExecuteAsync(db,"UPDATE s9a1_storage_state SET format_version=15 WHERE singleton=1 AND format_version=14",token);
             await ExecuteAsync(db,"UPDATE s9a1_storage_state SET format_version=16 WHERE singleton=1 AND format_version=15",token);
+            await ExecuteAsync(db,"UPDATE s9a1_storage_state SET format_version=17 WHERE singleton=1 AND format_version=16",token);
         }
         if (state.Phase != MySqlStoragePhase.Preparing)
             return state;

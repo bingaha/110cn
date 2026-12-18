@@ -251,7 +251,7 @@ public static class Client110HostRubyHopeBPTests
         ReadOnlySpan<byte> itemRow188 = n14_110.AsSpan(3 + Client110AssetsPackets.ItemRowBytes, Client110AssetsPackets.ItemRowBytes);
         Check.Equal(expectedFirstBoxId, BinaryPrimitives.ReadUInt32LittleEndian(itemRow188.Slice(2, 4)));
         Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(itemRow188.Slice(6, 4)));
-        Check.True(itemRow188.Slice(153, 35).IndexOfAnyExcept((byte)0) < 0, "110CN C1719 N14 188B row must zero-fill trailing 35B");
+        Check.True(itemRow188.Slice(153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "110CN C1719 N14 188B row must zero-fill trailing 35B");
 
         var afterFirst = LocalRubyTreasure.Read(host.Assets, DateTimeOffset.UtcNow);
         Check.Equal((byte)1, afterFirst.Claimed);
@@ -520,7 +520,7 @@ public static class Client110HostRubyHopeBPTests
             ReadOnlySpan<byte> bpRow = bpN14.AsSpan(3 + Client110AssetsPackets.ItemRowBytes, Client110AssetsPackets.ItemRowBytes);
             Check.Equal(BlackPurgatoryMaterialId, BinaryPrimitives.ReadUInt32LittleEndian(bpRow.Slice(2, 4)));
             Check.Equal(2u, BinaryPrimitives.ReadUInt32LittleEndian(bpRow.Slice(6, 4)));
-            Check.True(bpRow.Slice(153, 35).IndexOfAnyExcept((byte)0) < 0, "Black Purgatory Daily N14 188B row must zero-fill trailing 35B");
+            Check.True(bpRow.Slice(153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "Black Purgatory Daily N14 188B row must zero-fill trailing 35B");
 
             var bpN13 = cardSent.Single(p => p.Class == 0 && p.Opcode == 13).Body;
             Check.Equal(0, (bpN13.Length - 5) % Client110AssetsPackets.ItemRowBytes);

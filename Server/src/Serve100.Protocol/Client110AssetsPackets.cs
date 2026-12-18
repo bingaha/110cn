@@ -5,15 +5,16 @@ namespace Serve100.Protocol;
 public sealed record Client110SortRequest(byte List, byte Category, ushort[] NewPositions);
 
 /// <summary>
-/// Native 110CN inventory/cargo/worn item row (188B = 153B legacy + 35B zero extension),
+/// Native 34.3.5.6 inventory/cargo/worn item row (199B = legacy 188B core + 11B tail),
 /// Mode 0 35B equipment visual summary (0x144301710), and non-protobuf C20 sort request (0x144698cb0).
 /// Verified against unpacked 110CN DNF.exe consumers (N13=0x143fdda00, N14=0x143fed210).
 /// </summary>
 public static class Client110AssetsPackets
 {
-    public const int ItemRowBytes = 188;
+    public const int ItemRowBytes = 199; // 34.3.5.6 N13 0x1447BB48: ReadRaw(rdi-0x49), rdi=0x110
     public const int LegacyItemRowBytes = 153;
     public const int ExtensionZeroBytes = 35;
+    public const int ItemRow34TailBytes = 11;
     public const int Mode0EquipmentSummaryBytes = 35;
     public const ushort MaximumSortPositions = 512;
     public const ushort SortCommandOpcode = 20;

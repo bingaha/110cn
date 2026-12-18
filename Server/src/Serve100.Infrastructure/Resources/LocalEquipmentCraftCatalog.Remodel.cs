@@ -16,11 +16,11 @@ public sealed partial class LocalEquipmentCraftCatalog
         ImmutableDictionary<int,(uint ItemId,uint Count)> BreakRewards,ImmutableArray<float> Type,
         ImmutableArray<float> Rarity,ImmutableArray<float> Rarity100,ImmutableArray<float> Cost,
         ImmutableArray<float> Cost100,ImmutableDictionary<int,(float Weapon,float Other)> LevelCost,
-        int NoticeLevel,string ResourceHash)
+        int NoticeLevel,string ResourceHash,int MaximumEquipmentLevel=100)
     {
         internal LocalEquipmentCraftQuote Quote(LocalEquipmentCraftEquipmentDefinition equipment,int currentLevel)
         {
-            CraftEquipment(equipment,currentLevel);
+            CraftEquipment(equipment,currentLevel,MaximumEquipmentLevel);
             if(equipment.RemodelGroup<=0 || !Groups.TryGetValue(equipment.RemodelGroup,out var rows) || currentLevel>=rows.Length)
                 throw new InvalidDataException("Equipment remodel row is unavailable");
             var row=rows[currentLevel];bool weapon=equipment.TargetEquipmentSlot==12;
@@ -31,7 +31,9 @@ public sealed partial class LocalEquipmentCraftCatalog
             if((uint)costIndex>=cost.Length || (uint)typeIndex>=Type.Length)
                 throw new InvalidDataException("Equipment remodel price row is unavailable");
             int gold=CraftRound(cost[costIndex]*Type[typeIndex]);
-            gold=CraftRound(gold*(level100?Rarity100:Rarity)[equipment.Rarity]);
+            var rarityWeights=level100?Rarity100:Rarity;
+            if((uint)equipment.Rarity>=rarityWeights.Length)throw new InvalidDataException("Equipment rarity weight is unavailable");
+            gold=CraftRound(gold*rarityWeights[equipment.Rarity]);
             if(LevelCost.TryGetValue(Math.Min(currentLevel,18),out var weight))gold=CraftRound(gold*(weapon?weight.Weapon:weight.Other));
             var rewards=BreakRewards.TryGetValue(equipment.RemodelGroup,out var bonus)
                 ?ImmutableDictionary<uint,uint>.Empty.Add(bonus.ItemId,bonus.Count):ImmutableDictionary<uint,uint>.Empty;
@@ -92,9 +94,9 @@ public sealed partial class LocalEquipmentCraftCatalog
         }
         var cost100=isClient110?CraftFloatArray(script,"cost 100lv",null).Take(5).ToImmutableArray():CraftFloatArray(script,"cost 100lv",5);
         return new(groups.ToImmutable(),rewards.ToImmutable(),CraftFloatArray(script,"type",13),
-            CraftFloatArray(script,"cost weights by rarity",8),CraftFloatArray(script,"cost weights by rarity 100lv",8),
+            CraftRarityWeights(script,"cost weights by rarity",isClient110),CraftRarityWeights(script,"cost weights by rarity 100lv",isClient110),
             CraftFloatArray(script,"cost",null),cost100,
-            RemodelLevelCost(script,isClient110),CraftScalar(script,"notice",31),resourceHash);
+            RemodelLevelCost(script,isClient110),CraftScalar(script,"notice",31),resourceHash,isClient110?110:100);
     }
 
     private static ImmutableDictionary<int,(float Weapon,float Other)> RemodelLevelCost(GiftResourceScript script,bool isClient110=false)

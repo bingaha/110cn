@@ -19,7 +19,10 @@ internal static class LocalExpertJobResourceTests
         var durability=LocalExpertJobCatalog.ParseJob(1,JobText.Replace("193 1","191 1")+"\n[endurance reduce]\n1 3",Levels);Check.Equal((ushort)1,durability.EnchantDurabilityReduction);Check.Equal((byte)3,durability.EnchantDurabilityMinimumLevel);
         var cards=LocalExpertJobCatalog.ParseJob(1,JobText.Replace("193 1","191 1")+"\n[monstercard exp]\n1 100 70 60 50 0 0 0 3 6 2 100 80 60 50 0 90 0 6 9\n[/monstercard exp]",Levels).MonsterCardExperience;
         Check.Equal((byte)70,cards[0].SuccessRates[1]);Check.Equal((byte)90,cards[1].LegendarySuccessPercent);Check.Equal(6u,cards[0].MaximumExperience);
+        var newCards=LocalExpertJobCatalog.ParseJob(1,JobText.Replace("193 1","191 1")+"\n[monstercard exp]\n1 100 70 60 50 0 0 0 0 3 6 2 100 80 60 50 0 90 0 0 6 9\n[/monstercard exp]",Levels).MonsterCardExperience;
+        Check.Equal((byte)70,newCards[0].SuccessRates[1]);Check.Equal((byte)90,newCards[1].LegendarySuccessPercent);Check.Equal(6u,newCards[0].MaximumExperience);
         Check.Throws<InvalidDataException>(()=>LocalExpertJobCatalog.ParseJob(1,JobText.Replace("193 1","191 1")+"\n[monstercard exp]\n1 100 70 60 50 0 0 1 3 6\n[/monstercard exp]",Levels));
+        Check.Throws<InvalidDataException>(()=>LocalExpertJobCatalog.ParseJob(1,JobText.Replace("193 1","191 1")+"\n[monstercard exp]\n1 100 70 60 50 0 0 0 1 3 6\n[/monstercard exp]",Levels));
         const string giveUp="\n[clear quests]\n2702 2708 2710 2712 11013\n[/clear quests]\n[giveup cost]\n1000 10000 100000 1000000\n[/giveup cost]\n[extract exp]\n2600463 0 1\n[/extract exp]\n[giveup delete item]\n2600463\n[/giveup delete item]";
         var withdrawal=LocalExpertJobCatalog.ParseJob(2,JobText+giveUp,Levels);
         Check.True(withdrawal.GiveUpCosts.SequenceEqual(new uint[]{1000,10000,100000,1000000}));

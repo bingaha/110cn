@@ -152,17 +152,18 @@ public static class Client110HostM2Tests
         Check.True(n19.Body.Length > 4, "N19 skill protobuf must be non-empty");
         Check.True(h.Sent.IndexOf(n376) < h.Sent.IndexOf(n19), "N376 must precede N19");
 
-        // Verify N13 ordinary bag (list=0, 2 wallets + 2 items = 4 rows * 188B + 5B header)
+        // Verify N13 ordinary bag (list=0, 2 wallets + 2 items = 4 rows * 199B + 5B header)
         var bag0 = h.Sent.Last(p => p.Class == 0 && p.Opcode == 13 && p.Body.Length >= 5 && p.Body[0] == 0);
         Check.Equal(5 + 4 * Client110AssetsPackets.ItemRowBytes, bag0.Body.Length);
         Check.Equal((ushort)4, BinaryPrimitives.ReadUInt16LittleEndian(bag0.Body.AsSpan(3)));
         Check.Equal(25000u, BinaryPrimitives.ReadUInt32LittleEndian(bag0.Body.AsSpan(5 + 6)));
-        Check.Equal(8u, BinaryPrimitives.ReadUInt32LittleEndian(bag0.Body.AsSpan(5 + 188 + 6)));
-        Check.Equal((ushort)9, BinaryPrimitives.ReadUInt16LittleEndian(bag0.Body.AsSpan(5 + 2 * 188)));
-        Check.Equal(100100u, BinaryPrimitives.ReadUInt32LittleEndian(bag0.Body.AsSpan(5 + 2 * 188 + 2)));
-        Check.True(bag0.Body.AsSpan(5 + 2 * 188 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "188B item row tail must be zero");
-        Check.Equal((ushort)121, BinaryPrimitives.ReadUInt16LittleEndian(bag0.Body.AsSpan(5 + 3 * 188)));
-        Check.Equal(15u, BinaryPrimitives.ReadUInt32LittleEndian(bag0.Body.AsSpan(5 + 3 * 188 + 6)));
+        int itemRow = Client110AssetsPackets.ItemRowBytes;
+        Check.Equal(8u, BinaryPrimitives.ReadUInt32LittleEndian(bag0.Body.AsSpan(5 + itemRow + 6)));
+        Check.Equal((ushort)9, BinaryPrimitives.ReadUInt16LittleEndian(bag0.Body.AsSpan(5 + 2 * itemRow)));
+        Check.Equal(100100u, BinaryPrimitives.ReadUInt32LittleEndian(bag0.Body.AsSpan(5 + 2 * itemRow + 2)));
+        Check.True(bag0.Body.AsSpan(5 + 2 * itemRow + 153, itemRow - 153).IndexOfAnyExcept((byte)0) < 0, "item row tail must be zero");
+        Check.Equal((ushort)121, BinaryPrimitives.ReadUInt16LittleEndian(bag0.Body.AsSpan(5 + 3 * itemRow)));
+        Check.Equal(15u, BinaryPrimitives.ReadUInt32LittleEndian(bag0.Body.AsSpan(5 + 3 * itemRow + 6)));
 
         // Verify N13 personal cargo (list=2, 1 item * 188B + 5B header + 1B tail=0)
         var cargo2 = h.Sent.Last(p => p.Class == 0 && p.Opcode == 13 && p.Body.Length >= 6 && p.Body[0] == 2);
@@ -182,14 +183,14 @@ public static class Client110HostM2Tests
         Check.Equal(4000u, BinaryPrimitives.ReadUInt32LittleEndian(cargo12.Body.AsSpan(3)));
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(cargo12.Body.AsSpan(7)));
 
-        // Verify N14 worn delta (list=3, 15 native slots * 188B + 3B header)
+        // Verify N14 worn delta (list=3, 15 native slots * 199B + 3B header)
         var worn14 = h.Sent.Single(p => p.Class == 0 && p.Opcode == 14);
         Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, worn14.Body.Length);
         Check.Equal((byte)3, worn14.Body[0]);
         Check.Equal((ushort)15, BinaryPrimitives.ReadUInt16LittleEndian(worn14.Body.AsSpan(1)));
         Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(worn14.Body.AsSpan(3)));
         Check.Equal(100200u, BinaryPrimitives.ReadUInt32LittleEndian(worn14.Body.AsSpan(3 + 2)));
-        Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(worn14.Body.AsSpan(3 + 188 + 2)));
+        Check.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(worn14.Body.AsSpan(3 + itemRow + 2)));
 
         // The second actor Mode1 refresh restores worn rows without repeating bag or skill initialization.
         h.Sent.Clear();
@@ -224,9 +225,9 @@ public static class Client110HostM2Tests
         var n2Mode0 = h.Sent.First(p => p.Class == 0 && p.Opcode == 2 && p.Body.Length > 0 && p.Body[0] == 0);
         var n2Mode1 = h.Sent.First(p => p.Class == 0 && p.Opcode == 2 && p.Body.Length > 0 && p.Body[0] == 1);
 
-        Check.True(h.Sent.IndexOf(n2Mode0) < h.Sent.IndexOf(n376), "N2 Mode0 must precede N376/N19 so local actor exists before skills arrive");
+        Check.True(h.Sent.IndexOf(n2Mode0) < h.Sent.IndexOf(n2Mode1), "N2 Mode0 must precede N2 Mode1");
+        Check.True(h.Sent.IndexOf(n2Mode1) < h.Sent.IndexOf(n376), "N2 Mode1 must precede N376/N19 so local actor exists before skills arrive");
         Check.True(h.Sent.IndexOf(n376) < h.Sent.IndexOf(n19), "N376 must precede N19");
-        Check.True(h.Sent.IndexOf(n19) < h.Sent.IndexOf(n2Mode1), "N19 must precede N2 Mode1 so weapon mastery passives exist before slot 12 weapon is equipped");
         Check.True(h.Sent.IndexOf(n2Mode1) < h.Sent.IndexOf(n124), "N2 Mode1 must precede N124");
         Check.True(h.Sent.IndexOf(n2082) < h.Sent.IndexOf(n124), "N2082 must precede N124 so DungeonAndLife tutorialMap is populated before town entry");
         Check.True(h.Sent.IndexOf(n19) < h.Sent.IndexOf(n124), "N19 must precede N124 so armor mastery flags are computed before town entry check");
@@ -279,7 +280,7 @@ public static class Client110HostM2Tests
 
         var bagAfterUnequip = h.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 0);
         Check.Equal(5 + 3 * Client110AssetsPackets.ItemRowBytes, bagAfterUnequip.Body.Length);
-        Check.Equal(WeaponTemplate.TemplateId, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterUnequip.Body.AsSpan(5 + 2 * 188 + 2)));
+        Check.Equal(WeaponTemplate.TemplateId, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterUnequip.Body.AsSpan(5 + 2 * Client110AssetsPackets.ItemRowBytes + 2)));
 
         var wornAfterUnequip = h.Sent.Single(p => p.Class == 0 && p.Opcode == 14);
         Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, wornAfterUnequip.Body.Length);
@@ -318,8 +319,8 @@ public static class Client110HostM2Tests
         // Old worn weapon (100200) must move back to bag slot 9 in 188B N13.
         var bagAfterSwap = h.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 0);
         Check.Equal(5 + 3 * Client110AssetsPackets.ItemRowBytes, bagAfterSwap.Body.Length);
-        Check.Equal((ushort)9, BinaryPrimitives.ReadUInt16LittleEndian(bagAfterSwap.Body.AsSpan(5 + 2 * 188)));
-        Check.Equal(WornWeaponTemplate.TemplateId, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterSwap.Body.AsSpan(5 + 2 * 188 + 2)));
+        Check.Equal((ushort)9, BinaryPrimitives.ReadUInt16LittleEndian(bagAfterSwap.Body.AsSpan(5 + 2 * Client110AssetsPackets.ItemRowBytes)));
+        Check.Equal(WornWeaponTemplate.TemplateId, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterSwap.Body.AsSpan(5 + 2 * Client110AssetsPackets.ItemRowBytes + 2)));
 
         // New weapon (100100) must occupy worn slot 12 in 188B N14, and Mode 1 must precede N14(list=3).
         var wornAfterSwap = h.Sent.Single(p => p.Class == 0 && p.Opcode == 14);
@@ -374,8 +375,8 @@ public static class Client110HostM2Tests
         Check.Equal(5 + 5 * Client110AssetsPackets.ItemRowBytes, bagAfterDiscard.Body.Length);
         ushort rowCount = BinaryPrimitives.ReadUInt16LittleEndian(bagAfterDiscard.Body.AsSpan(3));
         Check.Equal((ushort)5, rowCount);
-        Check.Equal((ushort)121, BinaryPrimitives.ReadUInt16LittleEndian(bagAfterDiscard.Body.AsSpan(5 + 3 * 188)));
-        Check.Equal(6u, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterDiscard.Body.AsSpan(5 + 3 * 188 + 6)));
+        Check.Equal((ushort)121, BinaryPrimitives.ReadUInt16LittleEndian(bagAfterDiscard.Body.AsSpan(5 + 3 * Client110AssetsPackets.ItemRowBytes)));
+        Check.Equal(6u, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterDiscard.Body.AsSpan(5 + 3 * Client110AssetsPackets.ItemRowBytes + 6)));
 
         // 2) Unauthorized discard (weapon 100100 not in discard catalog) -> Rejected ACK18 + announcement, no N13
         h.Sent.Clear();
@@ -409,8 +410,8 @@ public static class Client110HostM2Tests
 
         var bagAfterSkill = h.Sent.Single(p => p.Class == 0 && p.Opcode == 13 && p.Body[0] == 0);
         Check.Equal(5 + 5 * Client110AssetsPackets.ItemRowBytes, bagAfterSkill.Body.Length);
-        Check.Equal((ushort)367, BinaryPrimitives.ReadUInt16LittleEndian(bagAfterSkill.Body.AsSpan(5 + 4 * 188)));
-        Check.Equal(18u, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterSkill.Body.AsSpan(5 + 4 * 188 + 6)));
+        Check.Equal((ushort)367, BinaryPrimitives.ReadUInt16LittleEndian(bagAfterSkill.Body.AsSpan(5 + 4 * Client110AssetsPackets.ItemRowBytes)));
+        Check.Equal(18u, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterSkill.Body.AsSpan(5 + 4 * Client110AssetsPackets.ItemRowBytes + 6)));
     }
 
     private static byte[] BuildC18Body(uint list, uint context, byte state, params LocalDiscardRow[] rows)
@@ -506,7 +507,7 @@ public static class Client110HostM2Tests
         Check.Equal((ushort)13, h.Sent[0].Opcode);
         Check.Equal(5 + 3 * Client110AssetsPackets.ItemRowBytes, h.Sent[0].Body.Length);
         Check.Equal(12345u, BinaryPrimitives.ReadUInt32LittleEndian(h.Sent[0].Body.AsSpan(5 + 6)));
-        Check.Equal((ushort)121, BinaryPrimitives.ReadUInt16LittleEndian(h.Sent[0].Body.AsSpan(5 + 2 * 188)));
+        Check.Equal((ushort)121, BinaryPrimitives.ReadUInt16LittleEndian(h.Sent[0].Body.AsSpan(5 + 2 * Client110AssetsPackets.ItemRowBytes)));
         Check.Equal((byte)1, h.Sent[1].Class);
         Check.Equal((ushort)20, h.Sent[1].Opcode);
         Check.Bytes(LocalInventorySortPackets.Accepted(0), h.Sent[1].Body);
@@ -657,7 +658,7 @@ public static class Client110HostM2Tests
         byte[] core188 = r.Raw(Client110AssetsPackets.ItemRowBytes).ToArray();
         Check.Equal(MaterialTemplate.TemplateId, BinaryPrimitives.ReadUInt32LittleEndian(core188.AsSpan(2)));
         Check.Equal(5u, BinaryPrimitives.ReadUInt32LittleEndian(core188.AsSpan(6)));
-        Check.True(core188.AsSpan(153, 35).IndexOfAnyExcept((byte)0) < 0, "N97 188B item row tail must be zero");
+        Check.True(core188.AsSpan(153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "N97 item row tail must be zero");
         Check.Equal(0u, r.U32());
         Check.Equal(700L, r.I64());   // mailId
         Check.Equal((byte)0, r.U8());
@@ -685,8 +686,8 @@ public static class Client110HostM2Tests
         Check.Equal((ushort)2, deltaCount); // wallet gold row (slot 0) + claimed material row
         Check.Equal(3 + 2 * Client110AssetsPackets.ItemRowBytes, bagAfterClaim.Body.Length);
         Check.Equal(6000u, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterClaim.Body.AsSpan(3 + 6))); // 1000 + 5000 gold
-        Check.Equal(MaterialTemplate.TemplateId, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterClaim.Body.AsSpan(3 + 188 + 2)));
-        Check.Equal(5u, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterClaim.Body.AsSpan(3 + 188 + 6)));
+        Check.Equal(MaterialTemplate.TemplateId, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterClaim.Body.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 2)));
+        Check.Equal(5u, BinaryPrimitives.ReadUInt32LittleEndian(bagAfterClaim.Body.AsSpan(3 + Client110AssetsPackets.ItemRowBytes + 6)));
 
         var n97AfterClaim = h.Sent.Single(p => p.Class == 0 && p.Opcode == Client110SkillsMailPackets.MailListNoticeOpcode);
         Check.Equal((byte)0, n97AfterClaim.Body[0]); // summaryCount=0 (fully claimed)

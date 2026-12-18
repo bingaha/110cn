@@ -16,6 +16,7 @@ internal static class MySqlSchemaLifecycleTests
         yield return ("MySQL schema preparation resumes a partial migration without opening writes", ResumePreparing);
         yield return ("MySQL schema preparation rejects an unowned schema and a changed protected table", RefuseUnknown);
         yield return ("MySQL inventory audit upgrades format 8 explicitly and rejects a missing marked table", UpgradeInventoryAudit);
+        yield return ("MySQL legacy active accounts add happy points during explicit upgrade", UpgradeHappyPoints);
         yield return ("MySQL account material inventory upgrades format 14 and resumes each constraint", UpgradeAccountMaterials);
         yield return ("MySQL writer lock and generation prevent an old writer from committing after losing ownership", WriterFence);
         yield return (DdlPrefixesCase, ResumeEveryDdlPrefix);
@@ -64,6 +65,36 @@ internal static class MySqlSchemaLifecycleTests
         await Check.ThrowsAsync<MySqlException>(()=>Insert(10341835,23));
         await Check.ThrowsAsync<MySqlException>(()=>Insert(10341836,64));
         await Check.ThrowsAsync<MySqlException>(()=>Insert(10341837,25));
+    }
+
+    private static async Task UpgradeHappyPoints()
+    {
+        using var deadline=new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var token=deadline.Token;
+        var modules=CloudAccountSchema.Manifest.Split(',');
+        await using var fixture=await MySqlTestDatabase.CreateAsync(token);
+        var initial=await MySqlSchemaMigrations.PrepareAsync(fixture.Factory,modules,token);
+        await using var db=await fixture.Factory.OpenAsync(token);
+        await Execute(db,"""
+            INSERT INTO local_entry_accounts(account,phase,cera,game_options,hotkeys) VALUES('cloud:17',5,987,X'',X'');
+            DROP TABLE local_happy_points;
+            UPDATE s9a1_storage_state SET phase='Active',write_admission_opened=1,writer_generation=17,format_version=13 WHERE singleton=1;
+            """,token);
+        await Check.ThrowsAsync<InvalidDataException>(()=>MySqlSchemaMigrations.PrepareAsync(fixture.Factory,modules,token,initial.DatabaseId));
+        var upgraded=await MySqlSchemaMigrations.PrepareAsync(fixture.Factory,modules,token,initial.DatabaseId,activeCloudOnly:true);
+        Check.Equal(initial.DatabaseId,upgraded.DatabaseId);
+        await MySqlSchemaMigrations.ValidateBusinessTablesAsync(db,upgraded.Modules,token);
+        using(var query=new MySqlCommand("""
+            SELECT format_version,(SELECT COUNT(*) FROM local_happy_points),
+                (SELECT cera FROM local_entry_accounts WHERE account='cloud:17') FROM s9a1_storage_state
+            """,db))
+        await using(var row=await query.ExecuteReaderAsync(token))
+        {
+            Check.True(await row.ReadAsync(token));
+            Check.Equal(MySqlSchemaMigrations.FormatVersion,row.GetInt32(0));
+            Check.Equal(0L,row.GetInt64(1));
+            Check.Equal(987L,row.GetInt64(2));
+        }
     }
 
     private static async Task UpgradeInventoryAudit()

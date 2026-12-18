@@ -21,7 +21,23 @@ internal static partial class MySqlSchemaMigrations
             foreach(var definition in prior)await MySqlSchemaValidator.ValidateTableAsync(db,definition,token);
             await ExecuteAsync(db,table.CreateSql,token);
         }
-        await MySqlSchemaValidator.ValidateTableAsync(db,table,token);
+        try
+        {
+            await MySqlSchemaValidator.ValidateTableAsync(db,table,token);
+        }
+        catch(InvalidDataException)
+        {
+            if(marked>=17)throw new InvalidDataException("The recorded client110 game options table does not match format 17");
+            await MySqlSchemaValidator.ValidateTableAsync(db,MySqlSchemaDefinition.Client110Options506,token);
+            await ExecuteAsync(db,"UPDATE `local_account_client110_options` SET `game_options`='' WHERE length(`game_options`)<>0",token);
+            await ExecuteAsync(db,"""
+                ALTER TABLE `local_account_client110_options`
+                    MODIFY COLUMN `game_options` varbinary(510) NOT NULL,
+                    DROP CHECK `ck_client110_options_length`,
+                    ADD CONSTRAINT `ck_client110_options_length` CHECK ((length(`game_options`) in (0,510)))
+                """,token);
+            await MySqlSchemaValidator.ValidateTableAsync(db,table,token);
+        }
         if(marked<10)
         {
             using var rows=new MySqlCommand("SELECT EXISTS(SELECT 1 FROM local_account_client110_options)",db);

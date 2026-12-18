@@ -14,6 +14,7 @@ public static class Client110ResourceCompatibilityTests
     public static IEnumerable<(string, Func<Task>)> Cases()
     {
         yield return ("110CN fusion stones cannot be worn or crafted and Archer requirements retain native checks", StoneAndArcherTemplates);
+        yield return ("110CN gift stackables accept new native metadata without widening unknown rules", StackableDetailExplainGiftMetadata);
         yield return ("110CN Dusky operations select only final pools and valor shops never sell positions", OperationAndValorRows);
         yield return ("110CN Dungeon Noire/WhiteNight cinematic layers propagate isClient110 AIC tag while keeping 100-cap strict",
             NoireAndWhiteNightCinematicAicLayerPropagation);
@@ -103,6 +104,36 @@ public static class Client110ResourceCompatibilityTests
         Check.Throws<InvalidDataException>(() => LocalCommerceCatalog.ParseIndexedValorProducts(shop.Replace("[/item]", "")));
         Check.Throws<InvalidDataException>(() => LocalCommerceCatalog.ParseIndexedValorProducts(shop + "[price]\n1\n"));
         Check.Throws<InvalidDataException>(() => LocalPvfNpcShopCatalog.ParseProducts(shop,0,isClient110:true));
+        return Task.CompletedTask;
+    }
+
+    private static Task StackableDetailExplainGiftMetadata()
+    {
+        var box = new LocalItemTemplate(10337868u, LocalItemKind.Stackable, 65, 120, ushort.MaxValue, 1, 0, 1, ushort.MaxValue, SampleHash)
+        { PvfGiftItem = true };
+        var reward = new LocalItemTemplate(7102u, LocalItemKind.Equipment, 9, 64, 12, 1, 100, 1, ushort.MaxValue, SampleHash)
+        { WornSlotIsNative = true };
+        const string script = """
+            [detail explain for stackable]
+            `detail`
+            [effective random option booster]
+            2 1
+            [stackable type]
+            `[booster selection]` 0
+            [booster selection num]
+            1
+            [booster select category]
+            0 0
+            [equipment]
+            7102 1
+            [/equipment]
+            [/booster select category]
+            """;
+        LocalGiftBoxReward Resolve(uint id, uint count, string? reason) => new(id, count, reward with { TemplateId = id }, reason);
+        Check.Equal(1, LocalPvfGiftBoxCatalog.Parse(box, script, Resolve, null, isClient110: true).SelectionCount);
+        Check.Throws<InvalidDataException>(() => LocalPvfGiftBoxCatalog.Parse(
+            box, script.Replace("detail explain for stackable", "unknown display rule", StringComparison.Ordinal),
+            Resolve, null, isClient110: true));
         return Task.CompletedTask;
     }
 

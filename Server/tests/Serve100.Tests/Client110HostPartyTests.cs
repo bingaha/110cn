@@ -538,7 +538,7 @@ public static class Client110HostPartyTests
                 Check.Equal(3 + 15 * Client110AssetsPackets.ItemRowBytes, wornN14.Length);
                 Check.Equal((ushort)12, BinaryPrimitives.ReadUInt16LittleEndian(wornN14.AsSpan(3, 2)));
                 Check.Equal(WornWeaponTemplateId, BinaryPrimitives.ReadUInt32LittleEndian(wornN14.AsSpan(5, 4)));
-                Check.True(wornN14.AsSpan(3 + 153, 35).IndexOfAnyExcept((byte)0) < 0, "188B worn row tail must be zero");
+                Check.True(wornN14.AsSpan(3 + 153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "188B worn row tail must be zero");
 
                 byte[] n28 = frames[n28Idx].Body;
                 Check.Equal(Client110DungeonPackets.EmptyDungeonStateBytes, n28.Length); // 41B, NEVER 36B

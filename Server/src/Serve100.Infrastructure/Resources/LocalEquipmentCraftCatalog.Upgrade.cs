@@ -165,7 +165,9 @@ public sealed partial class LocalEquipmentCraftCatalog
                 throw new InvalidDataException("Equipment upgrade price row is unavailable");
             // Native100 rounds after each float32 multiplication, rather than after one double product.
             int gold=CraftRound(cost[costIndex]*Type[typeIndex]);
-            gold=CraftRound(gold*(level100?Rarity100:Rarity)[equipment.Rarity]);
+            var rarityWeights=level100?Rarity100:Rarity;
+            if((uint)equipment.Rarity>=rarityWeights.Length)throw new InvalidDataException("Equipment rarity weight is unavailable");
+            gold=CraftRound(gold*rarityWeights[equipment.Rarity]);
             if(LevelCost.TryGetValue(Math.Min(currentLevel,18),out var weight))gold=CraftRound(gold*(weapon?weight.Weapon:weight.Other));
             return new(gold,row.MaterialId,row.MaterialCount,weapon?row.WeaponFailure:row.OtherFailure,
                 penalty,weapon?row.WeaponLoss:row.OtherLoss,DestroyRewards(equipment,currentLevel+1)){ResourceHash=ResourceHash};
@@ -270,7 +272,9 @@ public sealed partial class LocalEquipmentCraftCatalog
             if(!(level100?ByMinimumLevel:ByGrade).TryGetValue(level100?equipment.MinimumLevel:equipment.Grade,out var material))
                 throw new InvalidDataException("Equipment forging material row is unavailable");
             var stage=Stages[currentLevel];
-            float factor=(level100?Rarity100:Rarity)[equipment.Rarity]*stage.MaterialWeight+0.0000001f;
+            var rarityWeights=level100?Rarity100:Rarity;
+            if((uint)equipment.Rarity>=rarityWeights.Length)throw new InvalidDataException("Equipment rarity weight is unavailable");
+            float factor=rarityWeights[equipment.Rarity]*stage.MaterialWeight+0.0000001f;
             float count=material.BaseCount*factor;
             if(!float.IsFinite(count) || count<0 || count>=int.MaxValue)throw new InvalidDataException("Forging material cost overflows");
             return new(0,material.ItemId,Math.Max(1u,(uint)count),checked((10000-stage.SuccessWeight)*10),1,0,
@@ -317,8 +321,8 @@ public sealed partial class LocalEquipmentCraftCatalog
         }
         int notice=CraftScalar(script,"notice",31);
         var cost100=isClient110?CraftFloatArray(script,"cost 100lv",null):CraftFloatArray(script,"cost 100lv",5);
-        return new(rows.MoveToImmutable(),CraftFloatArray(script,"type",13),CraftFloatArray(script,"cost weights by rarity",8),
-            CraftFloatArray(script,"cost weights by rarity 100lv",8),CraftFloatArray(script,"cost",null),cost100,
+        return new(rows.MoveToImmutable(),CraftFloatArray(script,"type",13),CraftRarityWeights(script,"cost weights by rarity",isClient110),
+            CraftRarityWeights(script,"cost weights by rarity 100lv",isClient110),CraftFloatArray(script,"cost",null),cost100,
             levelCost.ToImmutable(),CraftNamedInts(script,"destroy level by rarity"),
             (uint)CraftScalar(script,"disjoint bonus item",int.MaxValue),CraftScalar(script,"upgrade const for bonus item count",255),
             CraftScalar(script,"equip level const",512),CraftNamedFloats(script,"upgrade failed bonus weight by rarity"),
@@ -338,18 +342,19 @@ public sealed partial class LocalEquipmentCraftCatalog
             stages.Add(new(CraftInt(values[at],int.MaxValue),CraftInt(values[at+1],int.MaxValue),CraftInt(values[at+2],10000),weight));
         }
         return new(maximum,stages.MoveToImmutable(),CraftMaterials(script,"item weights by grade"),CraftMaterials(script,"item weights by grade 100lv"),
-            CraftFloatArray(script,"item weights by rarity",8),CraftFloatArray(script,"item weights by rarity 100lv",8),resourceHash,isClient110?110:100);
+            CraftRarityWeights(script,"item weights by rarity",isClient110),CraftRarityWeights(script,"item weights by rarity 100lv",isClient110),resourceHash,isClient110?110:100);
     }
 
     private static void CraftEquipment(LocalEquipmentCraftEquipmentDefinition equipment,int level,int maximumEquipmentLevel=100)
     {
+        int maximumRarity=maximumEquipmentLevel>100?8:7;
         if(equipment is null || equipment.TemplateId==0 || string.IsNullOrWhiteSpace(equipment.ResourceHash) ||
             equipment.TargetEquipmentSlot is <12 or >25 or 13 || equipment.MinimumLevel is <1 || equipment.MinimumLevel>maximumEquipmentLevel || equipment.Grade is <0 or >255 ||
-            equipment.Rarity is <0 or >7 || level is <0 or >30)
+            equipment.Rarity is <0 || equipment.Rarity>maximumRarity || level is <0 or >30)
             throw new InvalidDataException("Unsupported equipment crafting definition or level");
     }
 
-    private static readonly string[] CraftRarities=["common","uncommon","rare","unique","epic","chronicle","legendary","mythology"];
+    private static readonly string[] CraftRarities=["common","uncommon","rare","unique","epic","chronicle","legendary","mythology","primeval"];
     private static GiftResourceScript CraftScript(string text)
     {
         if(text.Length>1024*1024)throw new InvalidDataException("Equipment crafting text exceeds parsing budget");
@@ -391,6 +396,13 @@ public sealed partial class LocalEquipmentCraftCatalog
     {
         var values=CraftNumbers(CraftField(script,tag));
         if(values.Length==0 || values.Length>4096 || length is {} expected && values.Length!=expected)
+            throw new InvalidDataException("Invalid equipment crafting array length: "+tag);
+        return values.Select(CraftFloat).ToImmutableArray();
+    }
+    private static ImmutableArray<float> CraftRarityWeights(GiftResourceScript script,string tag,bool isClient110)
+    {
+        var values=CraftNumbers(CraftField(script,tag));
+        if(!(values.Length==8 || isClient110 && values.Length==9))
             throw new InvalidDataException("Invalid equipment crafting array length: "+tag);
         return values.Select(CraftFloat).ToImmutableArray();
     }
