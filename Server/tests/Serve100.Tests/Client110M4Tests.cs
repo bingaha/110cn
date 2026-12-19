@@ -11,8 +11,8 @@ internal static class Client110M4Tests
         yield return ("110CN M4 selector ACK15 and entry ACK16 wire layouts and err=0 guard", SelectorAndEntryAcks);
         yield return ("110CN M4 N27 44B, N28 41B sentinel/tail and N29 34B / 41+22*n room state layouts", DungeonSceneAndRoomStateNotis);
         yield return ("110CN M4 C45 118B room move, C39 70+14*n monster death, ACK39 5B and padding trimming", MoveRoomAndCombatC2SParsingAndTrimming);
-        yield return ("110CN M4 C40 4B/6B player death, C43/C46/C71 trimming, ACK41 3B, N14 191B coin, N31 0B and N12", PlayerDeathPickupRevivalAndClearedNotice);
-        yield return ("110CN M4 N38 9B empty and 9+200*n ordinary drops with 188B item core and 5B tail", GroundDropsN38LayoutAndBoundaries);
+        yield return ("110CN M4 C40 4B/6B player death, C43/C46/C71 trimming, ACK41 3B, N14 202B coin, N31 0B and N12", PlayerDeathPickupRevivalAndClearedNotice);
+        yield return ("110CN M4 N38 9B empty and 9+211*n ordinary drops with 199B item core and 5B tail", GroundDropsN38LayoutAndBoundaries);
         yield return ("110CN M4 N35 settlement cards 277+29*own+8*named+8*kind1 layout and boundaries", SettlementCardsN35LayoutAndBoundaries);
     }
 
@@ -21,8 +21,9 @@ internal static class Client110M4Tests
         // Verify protocol size constants match verified 110CN disassembly
         Check.Equal(118, Client110DungeonPackets.MoveRoomRequestBytes);
         Check.Equal(70, Client110DungeonPackets.MonsterKillBaseBytes);
-        Check.Equal(200, Client110DungeonPackets.DropItemEntryBytes);
+        Check.Equal(211, Client110DungeonPackets.DropItemEntryBytes);
         Check.Equal(9, Client110DungeonPackets.EmptyDropBytes);
+        Check.Equal(199, Client110DungeonPackets.ItemCoreBytes);
         Check.Equal(44, Client110DungeonPackets.EmptyPartyMonstersBytes);
         Check.Equal(41, Client110DungeonPackets.EmptyDungeonStateBytes);
 
@@ -376,15 +377,16 @@ internal static class Client110M4Tests
         Check.Bytes([1, 0x34, 0x12], Client110DungeonPackets.ReviveAccepted(0x1234));
         Check.Bytes([0, 0, 0], Client110DungeonPackets.ReviveRejected());
 
-        // N14 revive coin update: 3B header + 188B item core = 191B
+        // N14 revive coin update: 3B header + 199B item core = 202B
         byte[] coinUpdate = Client110DungeonPackets.ReviveCoinUpdate(slot: 1, templateId: 1, remainingCount: 9);
-        Check.Equal(191, coinUpdate.Length);
+        Check.Equal(202, coinUpdate.Length);
+        Check.Equal(Client110DungeonPackets.ReviveCoinUpdateBytes, coinUpdate.Length);
         Check.Equal((byte)0, coinUpdate[0]);
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(coinUpdate.AsSpan(1, 2)));
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(coinUpdate.AsSpan(3, 2)));
         Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(coinUpdate.AsSpan(5, 4)));
         Check.Equal(9u, BinaryPrimitives.ReadUInt32LittleEndian(coinUpdate.AsSpan(9, 4)));
-        Check.True(coinUpdate.AsSpan(13, 178).IndexOfAnyExcept((byte)0) < 0, "N14 188B coin row tail must be zero");
+        Check.True(coinUpdate.AsSpan(13, 186).IndexOfAnyExcept((byte)0) < 0, "N14 199B coin row tail must be zero");
         Check.Bytes(Client110DungeonPackets.ReviveCoinUpdate(1, 1, 0), Client110DungeonPackets.ReviveCoinUpdate(0));
 
         // N31 cleared notice: 0B empty
@@ -426,7 +428,7 @@ internal static class Client110M4Tests
         };
 
         byte[] notice = Client110DungeonPackets.DropsN38(405, [gold, material, equip], ownerActorKey: 7);
-        Check.Equal(9 + 200 * 3, notice.Length);
+        Check.Equal(9 + 211 * 3, notice.Length);
         Check.Equal((ushort)405, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(0, 2)));
         Check.Equal((ushort)3, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(2, 2)));
 
@@ -436,24 +438,24 @@ internal static class Client110M4Tests
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e0 + 4, 2)));
         Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e0 + 6, 4)));
         Check.Equal(12345u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e0 + 10, 4)));
-        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e0 + 192, 4))); // 110CN added U32(0)
-        Check.Equal(ushort.MaxValue, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e0 + 196, 2)));
-        Check.Equal((ushort)7, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e0 + 198, 2)));
+        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e0 + 203, 4)));
+        Check.Equal(ushort.MaxValue, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e0 + 207, 2)));
+        Check.Equal((ushort)7, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e0 + 209, 2)));
 
-        // Entry 1 (stackable) at offset 204
-        int e1 = 4 + 200;
+        // Entry 1 (stackable) at offset 215
+        int e1 = 4 + 211;
         Check.Equal(1002u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e1, 4)));
         Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e1 + 4, 2)));
         Check.Equal(3033u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e1 + 6, 4)));
         Check.Equal(4u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e1 + 10, 4)));
         Check.Equal(1800000000u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e1 + 4 + 56, 4)));
-        Check.True(notice.AsSpan(e1 + 4 + 60, 128).IndexOfAnyExcept((byte)0) < 0, "188B item core trailing 128B zero");
-        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e1 + 192, 4)));
-        Check.Equal(ushort.MaxValue, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e1 + 196, 2)));
-        Check.Equal((ushort)7, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e1 + 198, 2)));
+        Check.True(notice.AsSpan(e1 + 4 + 60, 139).IndexOfAnyExcept((byte)0) < 0, "199B item core trailing 139B zero");
+        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e1 + 203, 4)));
+        Check.Equal(ushort.MaxValue, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e1 + 207, 2)));
+        Check.Equal((ushort)7, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e1 + 209, 2)));
 
-        // Entry 2 (equipment) at offset 404
-        int e2 = 4 + 400;
+        // Entry 2 (equipment) at offset 426
+        int e2 = 4 + 422;
         Check.Equal(1003u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e2, 4)));
         Check.Equal((ushort)3, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e2 + 4, 2)));
         Check.Equal(1001001u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e2 + 6, 4)));
@@ -463,14 +465,14 @@ internal static class Client110M4Tests
         Check.Equal((byte)1, notice[e2 + 4 + 13]); // binding
         Check.Equal((byte)2, notice[e2 + 4 + 19]); // amp type
         Check.Equal((ushort)48, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e2 + 4 + 20, 2))); // amp value
-        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e2 + 192, 4)));
-        Check.Equal(ushort.MaxValue, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e2 + 196, 2)));
-        Check.Equal((ushort)7, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e2 + 198, 2)));
+        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(notice.AsSpan(e2 + 203, 4)));
+        Check.Equal(ushort.MaxValue, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e2 + 207, 2)));
+        Check.Equal((ushort)7, BinaryPrimitives.ReadUInt16LittleEndian(notice.AsSpan(e2 + 209, 2)));
 
         // Tail 5B
-        Check.Bytes([0, 0, 255, 0, 0], notice.AsSpan(4 + 600, 5).ToArray());
+        Check.Bytes([0, 0, 255, 0, 0], notice.AsSpan(4 + 633, 5).ToArray());
 
-        // NativeItemRaw 153B expands to 188B with 35 trailing zeros; 188B passes through directly
+        // NativeItemRaw 153B expands to 199B with 46 trailing zeros; 199B passes through directly
         byte[] raw153 = new byte[153];
         BinaryPrimitives.WriteUInt16LittleEndian(raw153.AsSpan(0, 2), 4);
         BinaryPrimitives.WriteUInt32LittleEndian(raw153.AsSpan(2, 4), 2002002);
@@ -480,10 +482,10 @@ internal static class Client110M4Tests
         {
             NativeItemRaw = raw153.ToImmutableArray()
         };
-        byte[] core188 = Client110DungeonPackets.ItemCore188(rawDrop);
-        Check.Equal(188, core188.Length);
-        Check.Equal((byte)0x5A, core188[140]);
-        Check.True(core188.AsSpan(153, Client110AssetsPackets.ItemRowBytes - 153).IndexOfAnyExcept((byte)0) < 0, "153B -> 188B extension must zero-fill last 35B");
+        byte[] core199 = Client110DungeonPackets.ItemCore199(rawDrop);
+        Check.Equal(199, core199.Length);
+        Check.Equal((byte)0x5A, core199[140]);
+        Check.True(core199.AsSpan(153, Client110DungeonPackets.ItemCoreBytes - 153).IndexOfAnyExcept((byte)0) < 0, "153B -> 199B extension must zero-fill last 46B");
 
         // Boundary rejections
         Check.Throws<ProtocolException>(() => Client110DungeonPackets.DropsN38(0));
@@ -491,7 +493,7 @@ internal static class Client110M4Tests
         Check.Throws<ProtocolException>(() => Client110DungeonPackets.DropsN38(402, [gold], ownerActorKey: 0));
         Check.Throws<ProtocolException>(() => Client110DungeonPackets.DropsN38(402, [gold, gold with { SceneSlot = 9 }], 7));
         Check.Throws<ProtocolException>(() => Client110DungeonPackets.DropsN38(402, [gold, gold with { ObjectKey = 9999 }], 7));
-        Check.Throws<ProtocolException>(() => Client110DungeonPackets.ItemCore188(rawDrop with { NativeItemRaw = new byte[119].ToImmutableArray() }));
+        Check.Throws<ProtocolException>(() => Client110DungeonPackets.ItemCore199(rawDrop with { NativeItemRaw = new byte[119].ToImmutableArray() }));
         return Task.CompletedTask;
     }
 

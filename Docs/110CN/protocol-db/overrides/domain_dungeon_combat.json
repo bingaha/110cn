@@ -409,16 +409,16 @@
       "name_cn": "怪物死亡地面掉落通知",
       "name_en": "GroundDropsNotice",
       "domain": "dungeon_combat",
-      "logical_len": "9 (空掉落) / 9 + 200*n (普通掉落)",
+      "logical_len": "9 (空掉落) / 9 + 211*n (普通掉落)",
       "expects_ack": 0,
       "client_rvas": [
-        "0x3fc3690"
+        "0x479e960"
       ],
       "server_status": "implemented",
       "server_handler": "Client110DungeonPackets.cs :: DropsN38",
-      "wire_layout": "U16(deadActor) + U16(dropCount) + dropCount*200B[U32(objectKey) + Raw[188](ItemCore 0xBC) + U32(0) + U16(0xFFFF) + U16(ownerActorKey)] + Raw[5]([0,0,255,0,0])",
-      "notes": "110CN 消费者 0x3fc3690：每行含 188B ItemCore 与 110CN 无条件新增的 U32(0)（在两个 U16 之前），合计 200B/项，尾部 5B（100 级为 4B）。断点恢复 C37 时亦复用本包恢复未拾取掉落。",
-      "verified_source": "Client110DungeonPackets.cs:30-31,35,568-641; Client110DungeonModule.Combat.cs:87-93; Client110DungeonModule.Flow.cs:254-277"
+      "wire_layout": "U16(deadActor) + U16(dropCount) + dropCount*211B[U32(objectKey) + Raw[199](ItemCore) + U32(0) + U16(0xFFFF) + U16(ownerActorKey)] + Raw[5]([0,0,255,0,0])",
+      "notes": "34.3.5.6 消费者 0x479e960：头部 4B；普通掉落每行 211B = U32(objectKey) + 199B ItemCore + U32(0) + U16(0xFFFF) + U16(ownerActorKey)。199B 行后按 ItemInfo+0x958<=0xB 判定时装部位/子类型；仅命中时经 0x4ded430/0x4ded470 另读两个 LenBytes(U32长度+Raw，sockets/colors) 并以 0x4e61930 判定再读 U32(option)，命中行总长为 223+lenA+lenB。本服地面掉落只生成普通装备、堆叠物与宠物神器（含 6003），不命中该分支，故普通行固定 211B；复活币 N14 行同为 199B（总 202B）。尾部为变长条件块，本服采用 5B [00,00,FF,00,00]，在 0x479F70A..0x47A0350 可被客户端刚好消费并作为 0xFF 哨兵返回。旧 188B/200B 行会让客户端解析越界并上报 C217(ErrorOpcode=38)，阻塞清怪、开门与拾取；断点恢复 C37 亦复用本包。",
+      "verified_source": "Client110DungeonPackets.cs:30-35,596-610,666-736; Client110DungeonModule.Combat.cs:249-252; Client110DungeonModule.Flow.cs:254-277; 34.3.5.6 DNF.exe 0x14479E960,0x1449F6FA,0x144DED430,0x144DED470,0x144E61930,0x146130820,0x147A0350"
     },
     {
       "transport": "game",
@@ -1533,16 +1533,64 @@
       "verified_source": "Client110DungeonPackets.cs:396-398; symbols-110cn-export.json"
     },
     {
-      "rva": "0x3fc3690",
-      "name": "dnf110_op38_noti_consumer_dropitementrybytes_3fc3690",
+      "rva": "0x479e960",
+      "name": "dnf110_op38_noti_consumer_dropitementrybytes_479e960",
       "class_or_module": "NOTI38 / GroundDrops",
       "domain": "dungeon_combat",
-      "summary_cn": "110CN N38 地面掉落消费者：空掉落 9B；有掉落每普通行 200B（U32 objKey + 188B ItemCore + 新增 U32(0) + U16(0xFFFF) + U16(owner)），尾 5B。",
+      "summary_cn": "34.3.5.6 N38 地面掉落消费者：空掉落 9B；有掉落每普通行 211B（U32 objKey + 199B ItemCore + U32(0) + U16(0xFFFF) + U16(owner)），本服尾部采用 5B [0,0,255,0,0]；ItemInfo+0x958<=0xB 的时装另接两个 LenBytes 与条件 U32。",
       "related_opcodes": [
         38
       ],
-      "key_offsets": "header 4B; row 200B (188B core + U32(0) + 2*U16); tail 5B [0,0,255,0,0]",
-      "verified_source": "Client110DungeonPackets.cs:30-31,565-616; symbols-110cn-export.json"
+      "key_offsets": "header 4B; ordinary row 211B (199B core + U32(0) + 2*U16); avatar-only suffix = LenBytes(sockets)+LenBytes(colors)+U32(option); server tail 5B [0,0,255,0,0] consumed by 0x479F70A..0x47A0350",
+      "verified_source": "Client110DungeonPackets.cs:30-35,666-736; 34.3.5.6 DNF.exe 0x14479E960,0x144DED430,0x144DED470,0x144E61930,0x146130820"
+    },
+    {
+      "rva": "0x4ded430",
+      "name": "dnf110_avatar_suffix_read_first_block",
+      "class_or_module": "AvatarSuffix / LenBytes",
+      "domain": "dungeon_combat",
+      "summary_cn": "AvatarSuffix 首块读取包装：mode=1 无条件、mode=3 仅在 0x4e61930(itemId) 命中时经 0x6130820 读取 U32 长度加负载。",
+      "related_opcodes": [
+        38
+      ],
+      "key_offsets": "mode 1 / 3(cond) -> U32 len + Raw[len]",
+      "verified_source": "34.3.5.6 DNF.exe 0x144DED430..0x144DED468,0x146130820"
+    },
+    {
+      "rva": "0x4ded470",
+      "name": "dnf110_avatar_suffix_read_second_block",
+      "class_or_module": "AvatarSuffix / LenBytes",
+      "domain": "dungeon_combat",
+      "summary_cn": "AvatarSuffix 次块读取包装：mode=1 或 0x32 无条件、mode=3 仅在 0x4e61930(itemId) 命中时经 0x6130820 读取 U32 长度加负载。",
+      "related_opcodes": [
+        38
+      ],
+      "key_offsets": "mode 1 / 0x32 / 3(cond) -> U32 len + Raw[len]",
+      "verified_source": "34.3.5.6 DNF.exe 0x144DED470..0x144DED4BB,0x146130820"
+    },
+    {
+      "rva": "0x4e61930",
+      "name": "dnf110_iteminfo_avatar_suffix_predicate",
+      "class_or_module": "ItemInfo / AvatarSuffix",
+      "domain": "dungeon_combat",
+      "summary_cn": "按 itemId 查询 ItemInfo，字段 +0x958 无符号 <=0xB 时返回真；对应旧客户端 0x4638180 的 +0x8F0 谓词，用于时装 AvatarSuffix。",
+      "related_opcodes": [
+        38
+      ],
+      "key_offsets": "ItemInfo+0x958 (ulong compare <=0xB; old +0x8F0)",
+      "verified_source": "34.3.5.6 DNF.exe 0x144E61930..0x144E61961,0x14614BCD0"
+    },
+    {
+      "rva": "0x6130820",
+      "name": "dnf110_read_len_prefixed_raw_block",
+      "class_or_module": "PacketReader / LenBytes",
+      "domain": "dungeon_combat",
+      "summary_cn": "读取 U32 长度；长度非零时再读取该长度的原始字节到调用方缓冲。",
+      "related_opcodes": [
+        38
+      ],
+      "key_offsets": "U32 len; if len!=0 -> Raw[len]",
+      "verified_source": "34.3.5.6 DNF.exe 0x146130820..0x146130857"
     },
     {
       "rva": "0x4695c57",
@@ -1815,7 +1863,7 @@
       "flow_id": "dungeon_entry_handshake",
       "domain": "dungeon_combat",
       "title": "标准地下城选图、进图与房间加载握手全链路",
-      "sequence_summary": "1) 选图：C15(4B/6B) -> ACK15(1B [1]) + N36(11B 疲劳) + N5(准入权限表) + N27(44B 激活副本加载器) + N537/N1734(特殊次数)。\n2) 进图：C16(21B/25B) -> ACK16(1B [1]) + N5 + N2(Mode0) + N2(Mode1) + N14(list=3 188B 穿戴恢复防裸装) + N28(41B 进图元数据) + N1584(4B 药品上限=12) + [N1774 深渊柱光效] + N29(41+22*n B 首房创建) + N36(11B) + N120(2B)。\n3) 加载就绪：客户端黑屏加载完毕发 C37(8B) -> ACK37(1B [1]) + N37(91B 角色属性) + N30(5B 副本就绪) + N120(2B) + N36(11B) + [断点恢复 N38(200B/项)] + N3(4B 角色激活) + [N561/剧情结算触发]。",
+      "sequence_summary": "1) 选图：C15(4B/6B) -> ACK15(1B [1]) + N36(11B 疲劳) + N5(准入权限表) + N27(44B 激活副本加载器) + N537/N1734(特殊次数)。\n2) 进图：C16(21B/25B) -> ACK16(1B [1]) + N5 + N2(Mode0) + N2(Mode1) + N14(list=3 188B 穿戴恢复防裸装) + N28(41B 进图元数据) + N1584(4B 药品上限=12) + [N1774 深渊柱光效] + N29(41+22*n B 首房创建) + N36(11B) + N120(2B)。\n3) 加载就绪：客户端黑屏加载完毕发 C37(8B) -> ACK37(1B [1]) + N37(91B 角色属性) + N30(5B 副本就绪) + N120(2B) + N36(11B) + [断点恢复 N38(211B/项)] + N3(4B 角色激活) + [N561/剧情结算触发]。",
       "pitfalls": "1) P0-1 裸装坑：110CN N2 Mode1 (0x3fca626..0x3fca67f) 在 worn count=0 时会清空全部 38 个穿戴槽并重置符文护石绑定，必须在 N2 Mode1 与 N28/N29 之间立即调用 ProjectAllWorn188Async 补发 188B N14(list=3)。\n2) ACK16 失败 err=0 坑：ACK16 成功严格 1B，失败严格 4B，严禁发 errorCode==0（会跳 0x3f550bf 多读 4B 造成流错位）。\n3) N27 长度坑：110CN N27 (0x4002cf0) 为 44B 全零（非空体，也非 100 级 47B）。\n4) N28/N1584 药水门控坑：N28 固定 41B（+18 为 1B、+19 为 0xFFFFFFFF、+14/+16/+31 设药品次数上限），并需紧随 N1584(4B) 初始化 [user+0xce4/+0xce8]，否则军团/团本药水快捷栏不可用。\n5) N29 格式坑：头部含 +13..+30 的 18B RoomExtension，刷怪行 22B 且 +16 必须显式写 0xFF，尾字节单人写 0xFF、多人写 0..3。",
       "related_opcodes": [
         15,
@@ -1893,7 +1941,7 @@
         "0x4371d50",
         "0x1a9650",
         "0x3f4e2a0",
-        "0x3fc3690",
+        "0x479e960",
         "0x3fb7080"
       ],
       "verified_source": "Client110DungeonPackets.cs:339-398; Client110DungeonModule.Combat.cs:15-69; Client110LegionPreBakalModule.cs:1361-1435; Client110BakalRaidModule.Coordinator.Battle.cs:1104-1206,2006-2090"

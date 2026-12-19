@@ -20,7 +20,7 @@ namespace Serve100.Tests;
 ///    final clear + C1645 settlement (+4B N1661 + 188B N14(list=0) + 188B N13(list=0)), and 110CN rejection ACKs;
 /// 4) Black Purgatory (Channel 73) under Client110Bridge=true vs false: C1851 start (39B N2002 + N2003..2005
 ///    wire parity), countdown admission (44B N27 + 188B N14(list=3) + 41B N28 + 110CN N29),
-///    4B/6B C40 player death &amp; C41 revival (3B ACK41 + 4B N32 + 191B N14 coin update),
+///    4B/6B C40 player death &amp; C41 revival (3B ACK41 + 4B N32 + 202B N14 coin update),
 ///    C72 retreat (16B N23 / 19B N24) + C16 resume + C37 dead actor 9B N38 restore,
 ///    118B C45 room move, 39B C117 boss confirmation (4B N115), and C1645 (+4B N1661 + 188B N14/N13).
 /// </summary>
@@ -37,7 +37,7 @@ public static class Client110HostSemiRaidTests
             OculusChannel63BridgeLifecycleAndLegacyRegression);
         yield return ("110CN Exile (Ch72) projects 44B N27, 41B N28, 188B worn/reward N14, 84B C39, 16B/19B N23/N24 and +4B N1661 with 100-cap regression",
             ExileChannel72BridgeFullClearAndLegacyRegression);
-        yield return ("110CN Black Purgatory (Ch73) projects N2002..2005, 4B C40, 3B ACK41 + 191B N14, 118B C45, 39B C117 and +4B N1661 with 100-cap regression",
+        yield return ("110CN Black Purgatory (Ch73) projects N2002..2005, 4B C40, 3B ACK41 + 202B N14, 118B C45, 39B C117 and +4B N1661 with 100-cap regression",
             BlackPurgatoryChannel73BridgeMoveReviveRetreatAndReward);
     }
 
@@ -728,7 +728,7 @@ public static class Client110HostSemiRaidTests
         Check.Bytes([1], sent.Single(p => p is { Class: 1, Opcode: 37 }).Body);
 
         // 4) Player death C40 (4B under 110CN, 6B under 100-cap) -> 4B N32 (alive=0);
-        //    Revive C41 -> 3B ACK41 (4B in 100-cap) + 4B N32 (alive=1) + 191B N14 coin update (coin=9).
+        //    Revive C41 -> 3B ACK41 (4B in 100-cap) + 4B N32 (alive=1) + 202B N14 coin update (coin=9).
         byte[] death40 = client110Bridge
             ? new PacketWriter(4).U16(10).U16(20).Bytes()
             : new PacketWriter(6).U16(10).U16(20).U16(root.Leader.Character).Bytes();

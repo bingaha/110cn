@@ -28,7 +28,7 @@ public static class Client110HostM8Tests
     {
         yield return ("110CN M8 P0-1 C16 entry emits 188B N14(list=3) worn sync immediately after N2 Mode1 to prevent naked entry",
             EntryWornSyncAfterMode1PreventsNaked);
-        yield return ("110CN M8 P0-3 reconnect with DungeonCheckpoint routes via LocalEntryModule to SendRecoveredEntryAsync (44B N27, 41B N28, 110CN N29, 188B N14, 200B N38)",
+        yield return ("110CN M8 P0-3 reconnect with DungeonCheckpoint routes via LocalEntryModule to SendRecoveredEntryAsync (44B N27, 41B N28, 110CN N29, 199B N14, 211B N38)",
             CheckpointRecoveryViaLocalEntryModuleEmitsNative110Frames);
         yield return ("110CN M8 P0-4 in-dungeon C48 (1B & 8B zero-padded) durability loss emits 191B N14(list=3) with no ACK48",
             InDungeonDurabilityLossC48Syncs188ByteWornN14);
@@ -211,11 +211,11 @@ public static class Client110HostM8Tests
             Check.Equal(originalRunId, resumed.Run.RunId);
             Check.Equal(fatigueBeforeDisconnect, resumed.Character.Gameplay.Progression.Fatigue);
 
-            // Follow-up C37 must recover the uncollected ground drop using 110CN 200B/item N38 (9 + 200*1 = 209B).
+            // Follow-up C37 must recover the uncollected ground drop using 110CN 211B/item N38 (9 + 211*1 = 220B).
             var (loadRes, loadSent) = await resumed.SendAsync(37, new byte[8], seq: 21);
             Check.Equal("LocalDungeonLoaded", loadRes.Outcome);
             var n38 = loadSent.Single(p => p.Class == 0 && p.Opcode == 38).Body;
-            Check.Equal(Client110DungeonPackets.EmptyDropBytes + 200, n38.Length);
+            Check.Equal(Client110DungeonPackets.EmptyDropBytes + Client110DungeonPackets.DropItemEntryBytes, n38.Length);
             Check.Equal(droppedObjectKey, BinaryPrimitives.ReadUInt32LittleEndian(n38.AsSpan(4, 4)));
         }
         finally

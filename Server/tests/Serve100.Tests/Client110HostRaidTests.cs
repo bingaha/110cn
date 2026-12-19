@@ -17,7 +17,7 @@ namespace Serve100.Tests;
 /// 3) Solo guide raids (Siroco Guide 68 &amp; Ozma Guide 78) full lifecycle under Client110Bridge=true
 ///    (and Client110Bridge=false legacy guard): C656(+1B) -> C662(+1B) -> C658 admission with 188B N14 ticket debit
 ///    + 110CN N9 -> C15(44B N27) -> C16(1B ACK16 + Scene110 with 44B N27, 41B N28, 110CN N29,
-///    188B N14(list=3) anti-naked, 11B N36, Ozma N2066) -> C37 -> 118B C45 -> 4B C40 -> C41(3B ACK41 + 191B N14 coin)
+///    188B N14(list=3) anti-naked, 11B N36, Ozma N2066) -> C37 -> 118B C45 -> 4B C40 -> C41(3B ACK41 + 202B N14 coin)
 ///    -> 70B C39(9B N38) -> 39B C117(N115 + 0B N31) -> C72(16B N23 + 19B N24) -> N587(+21B/card) -> 188B reward claim;
 /// 4) Multiplayer recruiting lobbies (Siroco 67 &amp; Ozma 76) under Client110Bridge=true and false:
 ///    C656(+1B) -> N577(+1B) &amp; 110CN N2 -> C825 -> N743(+1B) -> C10(kind=10) -> 19B/22B N7(kind=10)
@@ -505,7 +505,7 @@ public static class Client110HostRaidTests
         await Until(() => player.Push.Has(32), "C40 did not push N32 death state");
         Check.Bytes(LocalRevivalPackets.State(player.Identity.Uid, false), player.Push.Last(32).Body);
 
-        // 9. C41 self revival -> 3B ACK41 (vs 4B 100-cap) + N32(true) + 191B N14(coin) (vs 156B 100-cap)
+        // 9. C41 self revival -> 3B ACK41 (vs 4B 100-cap) + N32(true) + 202B N14(coin) (vs 156B 100-cap)
         player.ClearAll();
         await f.SendAsync(player, 41, new PacketWriter(2).U16(player.Identity.Uid).Bytes(), seq++);
         var ack41 = player.Direct.Single(p => p.Class == 1 && p.Opcode == 41);
@@ -518,7 +518,7 @@ public static class Client110HostRaidTests
         Check.Bytes(LocalRevivalPackets.State(player.Identity.Uid, true), player.Push.Last(32).Body);
         var coinN14 = player.Push.Last(14);
         if (client110Bridge)
-            Check.Bytes(Client110DungeonPackets.ReviveCoinUpdate(2u), coinN14.Body); // 191B
+            Check.Bytes(Client110DungeonPackets.ReviveCoinUpdate(2u), coinN14.Body); // 202B
         else
             Check.Bytes(LocalRevivalPackets.Coin(2u), coinN14.Body); // 156B
 

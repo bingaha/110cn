@@ -412,7 +412,7 @@ public static class Client110HostRubyHopeBPTests
             Check.Bytes(LocalQuestsPackets.Accepted(HopeMissionId, 1),
                 loadSent.Single(p => p.Class == 1 && p.Opcode == 31).Body);
 
-            // Kill boss -> 200B/item N38 swap-gear drop + 0B N31 + ACK33 mission trigger.
+            // Kill boss -> 211B/item N38 swap-gear drop + 0B N31 + ACK33 mission trigger.
             ushort bossActor = LocalDungeonNavigation.ActorBase(hopeHost.Run);
             var (killRes, killSent) = await hopeHost.SendAsync(39, BuildMonsterDeath110(bossActor, hopeHost.Character.Id), seq++);
             Check.Equal("LocalDungeonCombatAccepted", killRes.Outcome);

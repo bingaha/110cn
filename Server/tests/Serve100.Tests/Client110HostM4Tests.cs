@@ -32,13 +32,13 @@ public static partial class Client110HostM4Tests
             EntryLoadedAndRejections);
         yield return ("110CN M4 Host C45 strict 118B room move emits ACK45 and 110CN N29 (create & 34B cached), rejecting 100B legacy body and blocked room",
             MoveRoom118CreateAndCached);
-        yield return ("110CN M4 Host C39 70+14*n monster kill emits 9+200*n N38, 110CN N561 quest progress, 0B N31 on boss clear, and 5B ACK39 on reject",
+        yield return ("110CN M4 Host C39 70+14*n monster kill emits 9+211*n N38, 110CN N561 quest progress, 0B N31 on boss clear, and 5B ACK39 on reject",
             MonsterDeathDropsQuestAndBossClear);
         yield return ("110CN M4 Host C43 20B ground pickup emits ACK43, N39 and 188B N14 bag updates for item and gold drops",
             GroundPickupItemAndGold188BagSync);
         yield return ("110CN M4 Host C43 gold carry-limit rejection acknowledges every pickup but shows one modal warning per full wallet",
             GroundPickupGoldCarryLimitEmitsSilentError21AndN488Notice);
-        yield return ("110CN M4 Host C40 4B/6B player death, C41 coin revival (3B ACK41 + 191B N14) and C42 town return (16B N23 + 19B N24 + 1B N42, unchanged bag)",
+        yield return ("110CN M4 Host C40 4B/6B player death, C41 coin revival (3B ACK41 + 202B N14) and C42 town return (16B N23 + 19B N24 + 1B N42, unchanged bag)",
             PlayerDeathRevivalAndTownReturn);
         yield return ("110CN M4 Host full settlement C117(39B) -> C46(N35 277+29*own) -> C69/C70/C71(188B N14) -> C72(3B) retry and town exit",
             FullSettlementCardsRetryAndTownExit);
@@ -264,7 +264,7 @@ public static partial class Client110HostM4Tests
     }
 
     // -------------------------------------------------------------------------
-    // Case 4: C39 70+14*n Combat Kill, 9+200*n N38 Drops, 110CN N561, 0B N31, 5B ACK39
+    // Case 4: C39 70+14*n Combat Kill, 9+211*n N38 Drops, 110CN N561, 0B N31, 5B ACK39
     // -------------------------------------------------------------------------
 
     private static async Task MonsterDeathDropsQuestAndBossClear()
@@ -310,20 +310,20 @@ public static partial class Client110HostM4Tests
         var (mobResult, mobSent) = await host.SendAsync(39, killMobBody, seq: 12);
         Check.Equal("LocalDungeonCombatAccepted", mobResult.Outcome);
 
-        // N38: 9 + 200*3 = 609B with 188B item cores + U32(0) + 0xFFFF + owner + 5B tail
+        // N38: 9 + 211*3 = 642B with 199B item cores + U32(0) + 0xFFFF + owner + 5B tail
         var n38Mob = mobSent.Single(p => p.Class == 0 && p.Opcode == 38).Body;
-        Check.Equal(9 + 200 * 3, n38Mob.Length);
+        Check.Equal(9 + 211 * 3, n38Mob.Length);
         Check.Equal(mobActor, BinaryPrimitives.ReadUInt16LittleEndian(n38Mob.AsSpan(0, 2)));
         Check.Equal((ushort)3, BinaryPrimitives.ReadUInt16LittleEndian(n38Mob.AsSpan(2, 2)));
         for (int i = 0; i < 3; i++)
         {
-            int off = 4 + i * 200;
+            int off = 4 + i * 211;
             Check.True(BinaryPrimitives.ReadUInt32LittleEndian(n38Mob.AsSpan(off, 4)) != 0, "Drop ObjectKey nonzero");
-            Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(n38Mob.AsSpan(off + 192, 4)));
-            Check.Equal(ushort.MaxValue, BinaryPrimitives.ReadUInt16LittleEndian(n38Mob.AsSpan(off + 196, 2)));
-            Check.Equal(host.Character.Id, BinaryPrimitives.ReadUInt16LittleEndian(n38Mob.AsSpan(off + 198, 2)));
+            Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(n38Mob.AsSpan(off + 203, 4)));
+            Check.Equal(ushort.MaxValue, BinaryPrimitives.ReadUInt16LittleEndian(n38Mob.AsSpan(off + 207, 2)));
+            Check.Equal(host.Character.Id, BinaryPrimitives.ReadUInt16LittleEndian(n38Mob.AsSpan(off + 209, 2)));
         }
-        Check.Bytes([0, 0, 255, 0, 0], n38Mob.AsSpan(4 + 600, 5).ToArray());
+        Check.Bytes([0, 0, 255, 0, 0], n38Mob.AsSpan(4 + 633, 5).ToArray());
 
         // N37 experience update (91B)
         Check.Equal(91, mobSent.Single(p => p.Class == 0 && p.Opcode == 37).Body.Length);
@@ -479,7 +479,7 @@ public static partial class Client110HostM4Tests
     }
 
     // -------------------------------------------------------------------------
-    // Case 6: C40 (4B & 6B) Player Death, C41 Coin Revival (3B ACK41 + 191B N14) & C42 Return
+    // Case 6: C40 (4B & 6B) Player Death, C41 Coin Revival (3B ACK41 + 202B N14) & C42 Return
     // -------------------------------------------------------------------------
 
     private static async Task PlayerDeathRevivalAndTownReturn()
@@ -496,21 +496,21 @@ public static partial class Client110HostM4Tests
         Check.Equal((ushort)32, deadSent1[0].Opcode);
         Check.Bytes(LocalRevivalPackets.State(host.Character.Id, alive: false), deadSent1[0].Body);
 
-        // 2) C41 coin revival (2B) -> 3B ACK41 [1, charLo, charHi] + 4B N32 (alive=1) + 191B N14 coin update
+        // 2) C41 coin revival (2B) -> 3B ACK41 [1, charLo, charHi] + 4B N32 (alive=1) + 202B N14 coin update
         byte[] c41 = new PacketWriter(2).U16(host.Character.Id).Bytes();
         var (reviveRes, reviveSent) = await host.SendAsync(41, c41, seq: 11);
         Check.Equal("LocalRevivalRevived", reviveRes.Outcome);
         Check.True(reviveSent.Select(p => (p.Class, p.Opcode)).SequenceEqual(new (byte, ushort)[]
         {
             (1, 41), (0, 32), (0, 14)
-        }), "C41 revival must emit 3B ACK41, 4B N32 and 191B N14");
+        }), "C41 revival must emit 3B ACK41, 4B N32 and 202B N14");
 
         Check.Equal(3, reviveSent[0].Body.Length);
         Check.Bytes(Client110DungeonPackets.ReviveAccepted(host.Character.Id), reviveSent[0].Body);
         Check.Bytes(LocalRevivalPackets.State(host.Character.Id, alive: true), reviveSent[1].Body);
 
         var coinN14 = reviveSent[2].Body;
-        Check.Equal(191, coinN14.Length);
+        Check.Equal(202, coinN14.Length);
         Check.Equal((byte)0, coinN14[0]);
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(coinN14.AsSpan(1, 2)));
         Check.Equal((ushort)1, BinaryPrimitives.ReadUInt16LittleEndian(coinN14.AsSpan(3, 2))); // Coin slot 1

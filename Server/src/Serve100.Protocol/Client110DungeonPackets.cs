@@ -27,12 +27,12 @@ public static class Client110DungeonPackets
     public const int MoveRoomRequestBytes = 118;            // Native C45 (0x39f1935..0x39f1dda): 100B + 18B RoomExtension
     public const int MonsterKillBaseBytes = 70;             // Native C39 (0x4740bac/0x47fa10c/0x4935976): 70 + 14*count (no 4B trailer)
     public const int MonsterKillEntryBytes = 14;            // U16 + U16 + U64 + U16 per damage attribution entry
-    public const int DropItemEntryBytes = 200;              // Native N38 (0x3fc3690): U32(objKey) + 188B ItemCore + U32(0) + U16(0xFFFF) + U16(owner)
+    public const int DropItemEntryBytes = 211;              // Native N38 (0x479e960): U32(objKey) + 199B ItemCore + U32(0) + U16(0xFFFF) + U16(owner)
     public const int EmptyDropBytes = 9;                    // Native N38 empty: U16(actor) + U16(0) + [0,0,255,0,0]
     public const int EmptyPartyMonstersBytes = 44;          // Native N27 (0x4002cf0): 20 fixed reads, 44 zero bytes
     public const int EmptyDungeonStateBytes = 41;           // Native N28 (0x3fb5650): 41B with 0xFFFFFFFF at +19..+22 and 3xU16 at +31..+36
 
-    public const int ItemCoreBytes = 188;                   // Native 0xBC item core shared by N38 / N14 / N13
+    public const int ItemCoreBytes = 199;                   // Native 34.3.5.6 item row shared by N38 / N14 / N13
     public const int RoomExtensionBytes = 18;               // Native 0x12 room extension in N29 (+13..+30) and C45 (+100..+117)
     public const int RoomCachedBytes = 34;                  // Native N29 (0x3fbf740) CreateRoom == 0
     public const int RoomCreateBaseBytes = 41;              // Native N29 (0x3fbf740) CreateRoom == 1 with 0 spawns
@@ -41,7 +41,7 @@ public static class Client110DungeonPackets
     public const int ReviveRequestBytes = 2;                // Native C41 (U16 targetActor)
     public const int BossConfirmationRequestBytes = 39;     // Native C117 (.tvm0 0x0d429a34..0x0d429d02)
     public const int SettlementExitRequestBytes = 3;        // Native C72 (all 43 producers write 3B)
-    public const int ReviveCoinUpdateBytes = 191;           // Native N14 list=0: U8(0) + U16(1) + 188B
+    public const int ReviveCoinUpdateBytes = 202;           // Native N14 list=0: U8(0) + U16(1) + 199B
     public const int SettlementBaseBytes = 277;             // Native N35 (0x3faff90..0x3fb13b8) without cards
     public const int SettlementFreeItemBytes = 29;          // Native N35 Kind 0 item: U32 + U32 + Raw(21)
     public const int SettlementFreeItemTailBytes = 21;      // Native N35 0x3fb0a49 ReadRaw(0x15)
@@ -592,7 +592,7 @@ public static class Client110DungeonPackets
     public static byte[] ReviveRejected(ushort errorCode = 0)
         => new PacketWriter(3).U8(0).U16(errorCode).Bytes();
 
-    // Native N14 (0x3fed210) ordinary bag incremental update (list=0, 1 row of 188B 0xBC item core = 191B).
+    // Native N14 (0x3fed210) ordinary bag incremental update (list=0, 1 row of 199B item core = 202B).
     public static byte[] ReviveCoinUpdate(ushort slot, uint templateId, uint remainingCount)
     {
         var row = new byte[ItemCoreBytes];
@@ -602,7 +602,7 @@ public static class Client110DungeonPackets
         return new PacketWriter(ReviveCoinUpdateBytes)
             .U8(0)          // ordinary bag list = 0
             .U16(1)         // 1 row
-            .Raw(row)       // 188B item core
+            .Raw(row)       // 199B item core
             .Bytes();
     }
 
@@ -660,7 +660,7 @@ public static class Client110DungeonPackets
     }
 
     // -------------------------------------------------------------------------
-    // Ground Drops N38 (0x3fc3690) & 188B (0xBC) Item Core
+    // Ground Drops N38 (0x479e960) & 199B Item Core
     // -------------------------------------------------------------------------
 
     public static byte[] DropsN38(ushort actor)
@@ -673,9 +673,9 @@ public static class Client110DungeonPackets
             .Bytes();
     }
 
-    // Native N38 (0x3fc3690):
+    // Native N38 (0x479e960):
     // Header: U16(actor) + U16(dropCount)
-    // Per ordinary non-avatar drop (200B): U32(objectKey) + 188B ItemCore + U32(0) + U16(0xFFFF) + U16(ownerActorKey)
+    // Per ordinary drop (211B): U32(objectKey) + 199B ItemCore + U32(0) + U16(0xFFFF) + U16(ownerActorKey)
     // Tail (5B): [0, 0, 255, 0, 0]
     public static byte[] DropsN38(ushort actor, IReadOnlyList<LocalDungeonWireDrop> drops, ushort ownerActorKey)
     {
@@ -698,7 +698,7 @@ public static class Client110DungeonPackets
 
         foreach (var drop in drops)
         {
-            byte[] itemCore = ItemCore188(drop);
+            byte[] itemCore = ItemCore199(drop);
             if (!objectKeys.Add(drop.ObjectKey) || !slots.Add(drop.SceneSlot))
                 throw new ProtocolException("Ground drop rows contain duplicate object keys or slots");
 
@@ -713,8 +713,8 @@ public static class Client110DungeonPackets
         return writer.Raw([0, 0, 255, 0, 0]).Bytes();
     }
 
-    // Encodes a single 188-byte (0xBC) 110CN item core for ordinary ground drops.
-    public static byte[] ItemCore188(LocalDungeonWireDrop drop)
+    // Encodes a single 199-byte 34.3.5.6 item row for ordinary ground drops.
+    public static byte[] ItemCore199(LocalDungeonWireDrop drop)
     {
         ArgumentNullException.ThrowIfNull(drop);
         ValidateDrop(drop);
