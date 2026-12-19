@@ -180,7 +180,7 @@ public static class Client110SkinStoragePackets
         int bytes = type switch
         {
             TypePartyFrame => 17,
-            TypeSkillCutIn => 3 + Math.Min(view.SkillCutIns.Count, SelectSkinSlotCount) * 4,
+            TypeSkillCutIn => 7 + Math.Min(view.SkillCutIns.Count, SelectSkinSlotCount) * 4,
             TypeEmoticon => 17,
             TypeEmotionExpression => 1,
             _ => 5
@@ -223,6 +223,7 @@ public static class Client110SkinStoragePackets
                 writer.U16(checked((ushort)count));
                 for (int i = 0; i < count; i++)
                     writer.U32(view.SkillCutIns[i]);
+                writer.U32(ActiveSkillCutIn(view));
                 break;
             }
 
@@ -253,6 +254,11 @@ public static class Client110SkinStoragePackets
                 break;
         }
     }
+
+    private static uint ActiveSkillCutIn(Client110SkinSelectedAllView view)
+        => view.SkillCutIns.Count > 0 && view.SkillCutIns[0] != 0
+            ? view.SkillCutIns[0]
+            : DefaultSkillCutIn;
 
     // ======================== N1547: Recent Added Skin List ========================
 

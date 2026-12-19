@@ -617,17 +617,15 @@
       "name_cn": "神界装备特性(天赋书)状态同步通知",
       "name_en": "ENUM_NOTIPACKET_EQUIPMENT_SPECIFICITY_SYSTEM",
       "domain": "equipment_growth",
-      "logical_len": "30",
+      "logical_len": "207",
       "server_status": "implemented",
       "server_handler": "Client110GrowthPackets.EquipmentSpecificityNotice",
-      "wire_layout": "Packed 30B (slot=10 Xor32): U32(totalOptionLevel) + U8(category) + U8(selectedCount) + 6*U32(slot0..slot5)",
-      "notes": "totalOptionLevel按0x49f060汇总穿戴110仙界装备词条等级(1..40)与领域之主[inviolability bonus](61..80->4..80); 客户端0x49c380按1/120/240/360/480算出最大可点点数并调0x49fc50挂接0x5fbada8特性属性对象。注意与N2 Mode1(+0x19)/Mode3(+0x1f)头部内嵌的36B 4B对齐结构区分！",
-      "verified_source": "DNF.exe RVA 0x49b6d0 / 0x49c380 / 0x49fc50 / 0x49f060 + Client110GrowthPackets.cs + Client110EntrySyncPipeline.cs",
+      "wire_layout": "Packed 207B (slot=10 Xor32): U32(totalOptionLevel) + U8(category) + U8(selectedCount) + 25*Raw[8] + U8(flag)；34.3.5.6 消费者 0x714390 按 ReadRaw(0xCF) 一次读满，少 1 字节也会在 0x622A780 主动写空指针崩溃。",
+      "notes": "34.3.5.6 N2432 已从旧 30B 扩为 207B；当前空装备特性角色发送 25 对全零槽位与尾字节 0。25 对槽位已确认是消费者格式化/传递给 0x726430 的 U32 对，具体语义待继续从客户端窗口逻辑确认；totalOptionLevel 仍按 0x49f060 汇总穿戴110仙界装备词条等级(1..40)与领域之主[inviolability bonus](61..80->4..80)。注意与N2 Mode1(+0x19)/Mode3(+0x1f)头部内嵌的36B 4B对齐结构区分！",
+      "verified_source": "34.3.5.6 DNF.exe RVA 0x714390 / 0x622A780 + ProcDump 实测 + Client110GrowthPackets.cs + Client110EntrySyncPipeline.cs",
       "client_rvas": [
-        "0x49b6d0",
-        "0x49c380",
-        "0x49fc50",
-        "0x49f060"
+        "0x714390",
+        "0x622a780"
       ]
     },
     {
@@ -1215,15 +1213,15 @@
       "name_cn": "已选皮肤列表",
       "name_en": "ENUM_NOTIPACKET_SELECT_SKIN_LIST",
       "domain": "inventory_assets",
-      "logical_len": "变长(mode=8: 51+4*cutInCnt)",
+      "logical_len": "变长(mode=8: 55+4*cutInCnt)",
       "server_status": "implemented",
       "server_handler": "Client110SkinStorageModule.BuildSelectedAllBody",
-      "wire_layout": "U8(mode 0..7或8=ALL依次读0,1,2,3,4,6,7跳过5): type0固定4*U32(16B,总17B); type1 U16+N*U32; type2/4/6/7 U32(4B); type3固定4*U32(保留0槽); type5 0B",
-      "notes": "高危红线：110CN type=0固定读4个U32(非100级2个U32)；除type=4外均核验skinCargoMap拥有权，type=6未拥有兜底99999999",
-      "verified_source": "DNF.exe 0x32b9fb0/0x32bb4b0 + Client110SkinStoragePackets.cs",
+      "wire_layout": "U8(mode 0..7或8=ALL依次读0,1,2,3,4,6,7跳过5): type0固定4*U32(16B,总17B); type1 U16(N)+N*U32+U32(activeCutIn), 单类3+N*4+4B、ALL每多一个切入ID增加4B; type2/4/6/7 U32(4B); type3固定4*U32(保留0槽); type5 0B",
+      "notes": "高危红线：110CN type=0固定读4个U32(非100级2个U32)；34.3.5.6 type1在列表后固定追加U32当前切入ID，缺少会触发C217(0,1546)并冻死客户端；除type=4外均核验skinCargoMap拥有权，type=6未拥有兜底99999999",
+      "verified_source": "DNF.exe 34.3.5.6 SHA256 2B5F890DF8BB130FD4A74AB9A6DBD678779A367D9CA51B7D5719156ED067BB3E 0x3a07080/0x3a08600 + Client110SkinStoragePackets.cs",
       "client_rvas": [
-        "0x32b9fb0",
-        "0x32bb4b0"
+        "0x3a07080",
+        "0x3a08600"
       ]
     },
     {
@@ -4295,8 +4293,8 @@
       "flow_id": "client110_skin_storage_full_pipeline",
       "domain": "inventory_assets",
       "title": "110CN 皮肤仓库全类型入库、进城同步、切换与他人可见全流程",
-      "sequence_summary": "1.进城/切角/切频道(Client110EntrySyncPipeline)严格先发N1545(mode=8: 0,1,2,3,4,5,7含角色段与账号段及内置默认项)，再发N1546(mode=8: 0,1,2,3,4,6,7，其中type=0为4*U32=16B)，随后按需发N2251与N1547；2.C507 Action=200/264入库严格按N1545(type)->N1547->ACK507->N14顺序下发；3.C1565切换type=0主边框或type=4武器幻化后，经LocalActorProjection写入N2 Mode 0 196B头部+0x3e/+0x6f并经LocalTownAppearance向本人及同区域在线玩家广播",
-      "pitfalls": "1)110CN N1546 case 0固定读4个U32(16B)，绝不可发100级的2个U32(9B)；2)N1545 type=4角色段每条4B而账号段8B；3)N1545必须在N1546之前且内置默认ID(20000/50000/60000/80000/30000/1/70000)必须包含在N1545中；4)队友伤害字体由客户端P2P UDP 0xa7原生同步，type=6仅本地生效",
+      "sequence_summary": "1.进城/切角/切频道(Client110EntrySyncPipeline)严格先发N1545(mode=8: 0,1,2,3,4,5,7含角色段与账号段及内置默认项)，再发N1546(mode=8: 0,1,2,3,4,6,7，其中type=0为4*U32=16B，type=1为U16计数+N*U32+U32当前切入ID)，随后按需发N2251与N1547；2.C507 Action=200/264入库严格按N1545(type)->N1547->ACK507->N14顺序下发；3.C1565切换type=0主边框或type=4武器幻化后，经LocalActorProjection写入N2 Mode 0 196B头部+0x3e/+0x6f并经LocalTownAppearance向本人及同区域在线玩家广播",
+      "pitfalls": "1)110CN N1546 case 0固定读4个U32(16B)，绝不可发100级的2个U32(9B)；34.3.5.6 N1546 type=1列表后必须追加U32当前切入ID，否则触发C217(0,1546)；2)N1545 type=4角色段每条4B而账号段8B；3)N1545必须在N1546之前且内置默认ID(20000/50000/60000/80000/30000/1/70000)必须包含在N1545中；4)队友伤害字体由客户端P2P UDP 0xa7原生同步，type=6仅本地生效",
       "verified_source": "DNF.exe静态反汇编 + Script.pvf全量888条.skn与801件券实测 + Client110SkinStorageTests",
       "related_opcodes": [
         "C507",

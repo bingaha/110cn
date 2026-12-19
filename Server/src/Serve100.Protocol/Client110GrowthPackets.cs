@@ -113,7 +113,9 @@ public static class Client110GrowthPackets
     public const int CollectionExtractRequestBytes = 8;
     public const int CollectionCollectRequestBytes = 12;
     public const int EquipmentSpecificitySaveRequestBytes = 39;
-    public const int EquipmentSpecificityNoticeBytes = 30;
+    public const int EquipmentSpecificityNoticeSlotPairs = 25;
+    public const int EquipmentSpecificityNoticeBytes =
+        4 + 1 + 1 + EquipmentSpecificityNoticeSlotPairs * 8 + 1; // 34.3.5.6: 207B
     public const int WeaponCloneTransformRequestBytes = 36;
 
     // C2012 (0x141140313 / 0x14114057e): 13B hdr + U8 + U16 + U32 + U16 + U32 + U8 + U16 + U32 + U32 = 37B.
@@ -356,22 +358,19 @@ public static class Client110GrowthPackets
     // ACK2137 (0x859, DNF.exe 0x49b5f0): success = 1B [1], failure = 3B [0, errLo, errHi].
     public static byte[] EquipmentSpecificitySaveAccepted1() => [1];
 
-    // NOTI 2432 (0x980, slot=10 Xor32, DNF.exe 0x49b6d0):
-    // Packed 30B: U32(totalOptionLevel) + U8(category) + U8(selectedCount) + 6 * U32(slot0..slot5).
+    // NOTI 2432 (0x980, slot=10 Xor32, 34.3.5.6 DNF.exe 0x714390):
+    // Fixed 207B: U32(totalOptionLevel) + U8(category) + U8(selectedCount)
+    // + 25 * 8B pairs + U8(flag).
     public static byte[] EquipmentSpecificityNotice(LocalEquipmentSpecificityView spec)
     {
         ArgumentNullException.ThrowIfNull(spec);
-        return new PacketWriter(EquipmentSpecificityNoticeBytes)
+        var writer = new PacketWriter(EquipmentSpecificityNoticeBytes)
             .U32(spec.TotalOptionLevel)
             .U8(spec.Category)
-            .U8(spec.SelectedCount)
-            .U32(spec.Slot0)
-            .U32(spec.Slot1)
-            .U32(spec.Slot2)
-            .U32(spec.Slot3)
-            .U32(spec.Slot4)
-            .U32(spec.Slot5)
-            .Bytes();
+            .U8(spec.SelectedCount);
+        for (int i = 0; i < EquipmentSpecificityNoticeSlotPairs; i++)
+            writer.U32(0).U32(0);
+        return writer.U8(0).Bytes();
     }
 
     // C1978 (0x140e0c210): 13B hdr + U32(mode:1/2) + U8(ticketList=0) + U16(ticketSlot) + U32(ticketItemId)

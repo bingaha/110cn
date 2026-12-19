@@ -50,7 +50,8 @@ internal static class Client110SkinStorageTests
         byte[] n1545All = Client110SkinStoragePackets.SkinCargoAll(allCargo);
         Check.Equal(Client110SkinStoragePackets.ModeAll, n1545All[0]);
 
-        // 2. N1546: case 0 MUST be 17B (U8(0) + 4*U32); mode=8 skips type 5 and totals 51 + 4*cutInCount.
+        // 2. N1546: case 0 MUST be 17B (U8(0) + 4*U32); type 1 appends active cut-in U32.
+        // 34.3.5.6 mode=8 skips type 5 and totals 55 + 4*cutInCount.
         var selView = new Client110SkinSelectedAllView(
             PartyFrame: 20027,
             PartyRequestFrame: 50008,
@@ -70,8 +71,22 @@ internal static class Client110SkinStorageTests
         Check.Equal(80001u, BinaryPrimitives.ReadUInt32LittleEndian(n1546PartyFrame.AsSpan(13, 4)));
 
         byte[] n1546All = Client110SkinStoragePackets.SelectedAll(selView);
-        Check.Equal(51 + 4 * 2, n1546All.Length);
+        Check.Equal(55 + 4 * 2, n1546All.Length);
         Check.Equal(Client110SkinStoragePackets.ModeAll, n1546All[0]);
+        Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(n1546All.AsSpan(17, 2)));
+        Check.Equal(430000157u, BinaryPrimitives.ReadUInt32LittleEndian(n1546All.AsSpan(27, 4)));
+
+        byte[] n1546CutIn = Client110SkinStoragePackets.SelectedSingle(Client110SkinStoragePackets.TypeSkillCutIn, selView);
+        Check.Equal(15, n1546CutIn.Length);
+        Check.Equal((byte)Client110SkinStoragePackets.TypeSkillCutIn, n1546CutIn[0]);
+        Check.Equal((ushort)2, BinaryPrimitives.ReadUInt16LittleEndian(n1546CutIn.AsSpan(1, 2)));
+        Check.Equal(430000157u, BinaryPrimitives.ReadUInt32LittleEndian(n1546CutIn.AsSpan(11, 4)));
+
+        byte[] n1546DefaultCutIn = Client110SkinStoragePackets.SelectedSingle(
+            Client110SkinStoragePackets.TypeSkillCutIn,
+            selView with { SkillCutIns = [] });
+        Check.Equal(7, n1546DefaultCutIn.Length);
+        Check.Equal(Client110SkinStoragePackets.DefaultSkillCutIn, BinaryPrimitives.ReadUInt32LittleEndian(n1546DefaultCutIn.AsSpan(3, 4)));
 
         // 3. N1547 recent added
         byte[] n1547 = Client110SkinStoragePackets.RecentAdded([new(2, 400000054), new(0, 20027)]);

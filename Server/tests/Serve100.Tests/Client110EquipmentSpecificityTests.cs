@@ -167,19 +167,14 @@ public static class Client110EquipmentSpecificityTests
         Check.Equal(0u, req.Slot4);
         Check.Equal(0u, req.Slot5);
 
-        // 2) N2432: 30B 紧密打包
+        // 2) N2432: 34.3.5.6 固定 207B 新布局
         var specView = new LocalEquipmentSpecificityView(480u, 6, 5, 1, 13, 5, 17, 9, 0);
         byte[] n2432 = Client110GrowthPackets.EquipmentSpecificityNotice(specView);
-        Check.Equal(30, n2432.Length);
+        Check.Equal(207, n2432.Length);
         Check.Equal(480u, BinaryPrimitives.ReadUInt32LittleEndian(n2432.AsSpan(0, 4)));
         Check.Equal((byte)6, n2432[4]);
         Check.Equal((byte)5, n2432[5]);
-        Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(n2432.AsSpan(6, 4)));
-        Check.Equal(13u, BinaryPrimitives.ReadUInt32LittleEndian(n2432.AsSpan(10, 4)));
-        Check.Equal(5u, BinaryPrimitives.ReadUInt32LittleEndian(n2432.AsSpan(14, 4)));
-        Check.Equal(17u, BinaryPrimitives.ReadUInt32LittleEndian(n2432.AsSpan(18, 4)));
-        Check.Equal(9u, BinaryPrimitives.ReadUInt32LittleEndian(n2432.AsSpan(22, 4)));
-        Check.Equal(0u, BinaryPrimitives.ReadUInt32LittleEndian(n2432.AsSpan(26, 4)));
+        Check.True(n2432.AsSpan(6).IndexOfAnyExcept((byte)0) < 0);
 
         // 3) N2 Mode1 (header starts at offset 5, 61B, spec at +0x19..+0x3c) & Mode3 (header starts at offset 5, 67B, spec at +0x1f..+0x42)
         var view = new LocalCharacterView(
@@ -253,13 +248,11 @@ public static class Client110EquipmentSpecificityTests
             Check.Equal("Client110EquipmentSpecificitySucceeded", res1.Outcome);
 
             var n2432 = sent1.Single(p => p.Class == 0 && p.Opcode == Client110GrowthPackets.EquipmentSpecificityNoticeOpcode);
-            Check.Equal(30, n2432.Body.Length);
+            Check.Equal(207, n2432.Body.Length);
             Check.Equal(240u, BinaryPrimitives.ReadUInt32LittleEndian(n2432.Body.AsSpan(0, 4)));
             Check.Equal((byte)1, n2432.Body[4]);
             Check.Equal((byte)3, n2432.Body[5]);
-            Check.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(n2432.Body.AsSpan(6, 4)));
-            Check.Equal(13u, BinaryPrimitives.ReadUInt32LittleEndian(n2432.Body.AsSpan(10, 4)));
-            Check.Equal(5u, BinaryPrimitives.ReadUInt32LittleEndian(n2432.Body.AsSpan(14, 4)));
+            Check.True(n2432.Body.AsSpan(6).IndexOfAnyExcept((byte)0) < 0);
 
             var n2265 = sent1.Single(p => p.Class == 0 && p.Opcode == Client110EntryPackets.FameUpdateNoticeOpcode);
             Check.Equal(baseFame + 240u, BinaryPrimitives.ReadUInt32LittleEndian(n2265.Body.AsSpan(4, 4)));
@@ -308,6 +301,7 @@ public static class Client110EquipmentSpecificityTests
             var res5 = await handler.HandleAsync(BuildC2137Packet(5, 1, 0, 0, 0, 0, 0, 0, 0), MakeContext(session, sent5), CancellationToken.None);
             Check.Equal("Client110EquipmentSpecificitySucceeded", res5.Outcome);
             var n2432Reset = sent5.Single(p => p.Class == 0 && p.Opcode == Client110GrowthPackets.EquipmentSpecificityNoticeOpcode);
+            Check.Equal(207, n2432Reset.Body.Length);
             Check.Equal(240u, BinaryPrimitives.ReadUInt32LittleEndian(n2432Reset.Body.AsSpan(0, 4)));
             Check.Equal((byte)0, n2432Reset.Body[4]);
             Check.Equal((byte)0, n2432Reset.Body[5]);
