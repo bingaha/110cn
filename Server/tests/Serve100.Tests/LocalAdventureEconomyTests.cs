@@ -17,6 +17,7 @@ internal static class LocalAdventureEconomyTests
     {
         yield return ("Adventure real PVF shop costs, account EXP and capsule remainder match 100CN",Resources);
         yield return ("Adventure 110CN shop stores a proficiency capsule with the cap-level sentinel",ProficiencyCapsule);
+        yield return ("Adventure 34.3.5.6 retired capsule sections parse without legacy charge",RetiredCapsule);
         yield return ("Adventure four-stat rows preserve separate attributes and reject ambiguous levels",FourStatRows);
         yield return ("Adventure shop rolls back then atomically spends monthly points and restores inventory after login",Purchase);
     }
@@ -128,6 +129,48 @@ internal static class LocalAdventureEconomyTests
         Check.Throws<InvalidDataException>(()=>LocalAdventureEconomyResources.ReadFourStats(source,3));
         Check.Throws<InvalidDataException>(()=>LocalAdventureEconomyResources.ReadFourStats(source.Replace("`wis`","`str`"),2));
         Check.Throws<InvalidDataException>(()=>LocalAdventureEconomyResources.ReadFourStats(source.Replace("`str` 8","`str` 1.5"),2));
+        return Task.CompletedTask;
+    }
+
+    private static Task RetiredCapsule()
+    {
+        const string source="""
+            [max adventure level]
+            2
+            [adventure exp rate]
+            0.3
+            [adventure exp table]
+            1 `0` 2 `500` 3 `1000`
+            [/adventure exp table]
+            [attribute list]
+            [attribute]
+            1
+            [/attribute]
+            [attribute]
+            2
+            [/attribute]
+            [/attribute list]
+            [adventurer shop list]
+            [shop]
+            [index]
+            0
+            [max shop point]
+            100
+            [exp to get shop point]
+            10 1
+            [adventurer shop purchase info]
+            [/adventurer shop purchase info]
+            [/shop]
+            [/adventurer shop list]
+            """;
+        var catalog=LocalAdventureEconomyResources.Parse(source);
+        Check.True(catalog.MaximumCharacterLevel>=catalog.MinimumCharacterLevel);
+        Check.Equal(0u,catalog.FullCharge);Check.Equal(0u,catalog.CapsuleCount);Check.Equal(0u,catalog.CapsuleExperience);
+        Check.Equal(0ul,catalog.ChargeConsumed(123456));Check.Equal(0u,catalog.CapsulePreview(123456));
+        var earned=catalog.Earn(LocalAdventureState.Empty,111,1000);
+        Check.Equal(0ul,earned.CapsuleCharge);Check.Equal(100u,earned.Points0);
+        var month=catalog.ForMonth(new LocalAdventureState {CapsuleCharge=123},new DateTimeOffset(2026,11,19,9,0,0,TimeSpan.FromHours(8)));
+        Check.Equal(0ul,month.CapsuleCharge);
         return Task.CompletedTask;
     }
 

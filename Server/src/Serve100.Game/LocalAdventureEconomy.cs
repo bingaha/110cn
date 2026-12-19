@@ -44,15 +44,16 @@ public sealed record LocalAdventureEconomyCatalog(int MaximumLevel,ImmutableDict
         throw new InvalidDataException("Adventure level has no four-stat resource row");
     public ulong NextExperience(int level)=>level>=1&&level<=MaximumLevel&&Thresholds.TryGetValue(checked(level+1),out var value)&&value>0?value:
         throw new InvalidDataException("Adventure experience threshold is missing");
-    public ulong ChargeConsumed(ulong charge)=>Math.Min(charge,FullCharge)/MinimumCharge*MinimumCharge;
-    public uint CapsulePreview(ulong charge)=>checked((uint)(ChargeConsumed(charge)/MinimumCharge*CapsuleExperience));
+    public ulong ChargeConsumed(ulong charge)=>FullCharge==0?0ul:Math.Min(charge,FullCharge)/MinimumCharge*MinimumCharge;
+    public uint CapsulePreview(ulong charge)=>FullCharge==0||CapsuleCount==0?0u:checked((uint)(ChargeConsumed(charge)/MinimumCharge*CapsuleExperience));
     public LocalAdventureState Earn(LocalAdventureState state,byte beforeLevel,ulong raw)
     {
         if(raw==0)return state;
         bool atCharacterCap=beforeLevel>=CharacterMaxLevel;
         ulong experience=atCharacterCap?checked((ulong)decimal.Truncate(raw*MaxLevelExperienceRate)):raw;
         ulong capacity=checked((ulong)FullCharge*CapsuleCount);
-        if(state.CapsuleCharge>capacity||state.Level<1||state.Level>MaximumLevel||state.LevelExperience>=NextExperience(state.Level)
+        bool capsule=FullCharge!=0&&CapsuleCount!=0;
+        if(capsule&&state.CapsuleCharge>capacity||state.Level<1||state.Level>MaximumLevel||state.LevelExperience>=NextExperience(state.Level)
             ||state.Level==MaximumLevel&&state.LevelExperience!=0||state.Points0>Shops[0].MaximumPoints||state.ShopExperienceRemainder>=ExchangeExperience)
             throw new InvalidDataException("Invalid saved adventure progression");
         int level=state.Level;
@@ -60,13 +61,14 @@ public sealed record LocalAdventureEconomyCatalog(int MaximumLevel,ImmutableDict
         while(level<MaximumLevel&&total>=NextExperience(level)){total-=NextExperience(level);level++;}
         ulong points=checked(state.ShopExperienceRemainder+raw);
         return state with {Level=level,LevelExperience=level==MaximumLevel?0:total,
-            CapsuleCharge=atCharacterCap?state.CapsuleCharge+Math.Min(raw,capacity-state.CapsuleCharge):state.CapsuleCharge,
+            CapsuleCharge=capsule?(atCharacterCap?state.CapsuleCharge+Math.Min(raw,capacity-state.CapsuleCharge):state.CapsuleCharge):0,
             ShopExperienceRemainder=points%ExchangeExperience,
             Points0=checked(state.Points0+(uint)Math.Min(points/ExchangeExperience,Shops[0].MaximumPoints-state.Points0))};
     }
 
     public LocalAdventureState ForMonth(LocalAdventureState state,DateTimeOffset now)
     {
+        if(FullCharge==0||CapsuleCount==0)state=state with {CapsuleCharge=0};
         int month=checked((int)(LocalProgressionRules.DayKey(now)/100));
         if(state.PurchaseMonth>=month)return state;
         return state with {PurchaseMonth=month,Purchases=ImmutableDictionary<uint,uint>.Empty,

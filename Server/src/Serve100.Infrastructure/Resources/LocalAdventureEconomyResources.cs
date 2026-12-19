@@ -105,12 +105,24 @@ public static class LocalAdventureEconomyResources
         }
         int max=Number(text,"max adventure level");
         decimal rate=decimal.Parse(LocalGameplayResourceText.Section(text,"adventure exp rate").Trim(),CultureInfo.InvariantCulture);
-        var result=new LocalAdventureEconomyCatalog(max,thresholds.ToImmutable(),rate,(uint)Number(text,"capsule need minimum exp"),
-            (uint)Number(text,"capsule max exp"),(uint)Number(text,"capsule max count"),checked((byte)Number(text,"capsule limit level min")),
-            checked((byte)Number(text,"capsule limit level max")),(uint)Number(text,"capsule give exp"),exchange,shops.ToImmutable(),offers.ToImmutable());
+        string[] capsuleTags=["capsule need minimum exp","capsule max exp","capsule max count","capsule limit level min","capsule limit level max","capsule give exp"];
+        bool capsule=capsuleTags.Any(tag=>LocalGameplayResourceText.Section(text,tag).Length!=0);
+        uint minimumCharge=1,fullCharge=0,capsuleCount=0,capsuleExperience=0;
+        byte minimumCharacterLevel=1,maximumCharacterLevel=checked((byte)Math.Min(byte.MaxValue,Math.Max(max,LocalProgressionRules.MaximumLevel)));
+        if(capsule)
+        {
+            minimumCharge=(uint)Number(text,"capsule need minimum exp");
+            fullCharge=(uint)Number(text,"capsule max exp");
+            capsuleCount=(uint)Number(text,"capsule max count");
+            minimumCharacterLevel=checked((byte)Number(text,"capsule limit level min"));
+            maximumCharacterLevel=checked((byte)Number(text,"capsule limit level max"));
+            capsuleExperience=(uint)Number(text,"capsule give exp");
+        }
+        var result=new LocalAdventureEconomyCatalog(max,thresholds.ToImmutable(),rate,minimumCharge,fullCharge,capsuleCount,
+            minimumCharacterLevel,maximumCharacterLevel,capsuleExperience,exchange,shops.ToImmutable(),offers.ToImmutable());
         if(max<1||!thresholds.ContainsKey(max+1)||rate<0||rate>1||exchange==0||!shops.ContainsKey(0)||result.MinimumCharge==0
-            ||result.FullCharge<result.MinimumCharge||result.FullCharge%result.MinimumCharge!=0||result.CapsuleCount==0
-            ||result.CapsuleExperience==0||result.MinimumCharacterLevel<1||result.MaximumCharacterLevel<result.MinimumCharacterLevel)
+            ||capsule&&(result.FullCharge<result.MinimumCharge||result.FullCharge%result.MinimumCharge!=0||result.CapsuleCount==0
+                ||result.CapsuleExperience==0)||result.MinimumCharacterLevel<1||result.MaximumCharacterLevel<result.MinimumCharacterLevel)
             throw new InvalidDataException("Incomplete adventure progression resources");
         byte charMax=result.MaximumCharacterLevel>=LocalProgressionRules.MaximumLevel
             ?(byte)Math.Min(byte.MaxValue,result.MaximumCharacterLevel+1)
