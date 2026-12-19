@@ -63,6 +63,7 @@ public static class LocalAradRecruitment
         }
         if(!isNew)throw new LocalAradEconomyRejected(19);
         state=RefreshWeek(state,now);
+        state=LocalAradEconomyRules.ApplyTutorialReward(state,catalog);
         ImmutableArray<LocalAradRecruitResult> results=[];
         switch(input.Opcode)
         {

@@ -2,7 +2,7 @@ namespace Serve100.Game;
 
 public sealed record LocalAradDailyReceipt(int Day,Guid Owner,long Epoch,ushort Character,long Position,uint Award);
 public sealed partial record LocalAradAccountState(uint GrowthCapsules=0,uint GoldPickCount=0,bool TutorialCompleted=false,
-    bool FirstGemBoxUsed=false,LocalAradDailyReceipt? Claim=null)
+    bool FirstGemBoxUsed=false,LocalAradDailyReceipt? Claim=null,bool TutorialRewardClaimed=false)
 {
     public bool Same(LocalAradAccountState other)=>ReferenceEquals(this,other)||this==other||
         System.Text.Json.JsonElement.DeepEquals(System.Text.Json.JsonSerializer.SerializeToElement(this),System.Text.Json.JsonSerializer.SerializeToElement(other));

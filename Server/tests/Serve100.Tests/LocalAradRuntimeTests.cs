@@ -18,6 +18,7 @@ internal static class LocalAradRuntimeTests
     {
         yield return ("Arad real region catalog, map gates, daily limits and settlement replays",Regions);
         yield return ("Arad native battle packets use the revision-specific layouts",Packets);
+        yield return ("Arad tutorial reward is granted once and funds the first recruit",TutorialReward);
         yield return ("Arad native TCP opens the roster, recovers a failed settlement and reloads MySQL progress",()=>RoundTrip(false));
         if(Environment.GetEnvironmentVariable("DNF110_PVF_PATH") is not null)
             yield return ("110CN Arad C1800 projects the native roster, handles rejection and replay, and reloads MySQL",()=>RoundTrip(true));
@@ -55,6 +56,43 @@ internal static class LocalAradRuntimeTests
     private static byte[] Start(uint character,int map=1,int mode=0,int difficulty=0,int grade=0)=>
         new PacketWriter().I32(1).I32(map).I32(mode).I32(difficulty).I32(grade)
             .U32(1).U32(character).U32(0).Raw(new byte[36]).Bytes();
+
+    private static Task TutorialReward()
+    {
+        using var config=EffectiveConfiguration.Load(Program.Root);
+        using var pvf=new PvfResourceProvider(config.PvfPath,config.ClientProfilePath,budgetPolicy:config.ResourceBudget);
+        var catalog=LocalAradEconomyResources.Read(pvf);
+        Check.Equal(10316385u,catalog.TutorialRewardItem);
+        Check.Equal(10u,catalog.TutorialRewardCount);
+        var now=new DateTimeOffset(2026,11,19,5,59,59,TimeSpan.FromHours(8));
+        var character=new LocalCharacter(1,0,"AradTutorial",0,90,0,0,new LocalCharacterStats(ImmutableDictionary<string,long>.Empty),38,1,0,0,0,0,"");
+        var shop=new LocalAdventureEconomyCatalog(40,ImmutableDictionary<int,ulong>.Empty,1,1,1,1,1,100,1,1,
+            ImmutableDictionary<byte,LocalAdventureShop>.Empty,ImmutableDictionary<(byte,uint),LocalAdventureOffer>.Empty);
+        var account=new LocalAccountSnapshot("local",Guid.NewGuid(),1,LocalEntryPhase.TownReady,[character],character)
+            {Adventure=new LocalAdventureState{Name="AradTutorial"}};
+        account=account with {AdventureEconomy=shop};
+        var roster=new LocalAradRoster([],[]);
+        var first=LocalAradRecruitment.Plan(account,0,roster,new(1801,default,0),0,true,now,catalog,
+            LocalAradRecruitment.Roll(catalog,0));
+        var state=first.Adventure.Arad;
+        Check.Equal(1,first.Results.Length);
+        Check.Equal(1,state.Mercenaries.Count);
+        Check.True(state.TutorialRewardClaimed);
+        Check.Equal(9u,state.Items[10316385]);
+        var restored=System.Text.Json.JsonSerializer.Deserialize<LocalAradAccountState>(
+            System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(state))!;
+        Check.True(state.Same(restored));
+        var replayAccount=account with {Adventure=first.Adventure};
+        var replay=LocalAradRecruitment.Plan(replayAccount,0,roster,new(1801,default,0),0,false,now,catalog,[]);
+        Check.True(replay.Replay);
+        Check.Equal(9u,replay.Adventure.Arad.Items[10316385]);
+        var next=LocalAradRecruitment.Plan(replayAccount,0,roster,new(1801,default,1),1,true,now,catalog,
+            LocalAradRecruitment.Roll(catalog,1));
+        Check.Equal(9u,next.Adventure.Arad.Items[10316385]);
+        var seeded=new LocalAradAccountState{Items=ImmutableDictionary<uint,uint>.Empty.Add(10316361,2)};
+        Check.True(ReferenceEquals(seeded,LocalAradEconomyRules.ApplyTutorialReward(seeded,catalog)));
+        return Task.CompletedTask;
+    }
 
     private static Task Packets()
     {

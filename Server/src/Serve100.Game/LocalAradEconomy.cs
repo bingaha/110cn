@@ -10,6 +10,8 @@ public sealed record LocalAradEconomyCatalog(ImmutableArray<ImmutableArray<uint>
     ImmutableArray<uint> DuplicateCapsules,ImmutableArray<LocalAradRecruitCandidate> Normal,ImmutableArray<LocalAradRecruitCandidate> Special,
     ImmutableArray<LocalAradRecruitChoice> Choices,uint WeeklyGoldPicks,uint CapsuleMaximum,uint CapsuleExperience,ImmutableArray<LocalAradLevelReward> Rewards)
 {
+    public uint TutorialRewardItem {get;init;}
+    public uint TutorialRewardCount {get;init;}
     public byte CharacterGrade=>checked((byte)GradeWeights.Length);
     public uint Level(uint experience,byte? grade=null)=>checked(1u+(uint)ExperienceTables[grade??CharacterGrade].Count(threshold=>experience>=threshold));
     public bool HasNormalProfession(byte job,byte grow)=>Normal.Any(row=>row.Job==job&&row.Grow==grow);
@@ -25,6 +27,16 @@ public sealed partial record LocalAradAccountState
 
 public static class LocalAradEconomyRules
 {
+    public static LocalAradAccountState ApplyTutorialReward(LocalAradAccountState state,LocalAradEconomyCatalog catalog)
+    {
+        if(state.TutorialRewardClaimed||state.TutorialCompleted||!state.Mercenaries.IsEmpty||!state.Items.IsEmpty
+            ||catalog.TutorialRewardItem==0||catalog.TutorialRewardCount==0)return state;
+        uint stock=state.Items.GetValueOrDefault(catalog.TutorialRewardItem);
+        if(stock>uint.MaxValue-catalog.TutorialRewardCount)throw new LocalAradEconomyRejected(19);
+        return state with {TutorialRewardClaimed=true,
+            Items=state.Items.SetItem(catalog.TutorialRewardItem,stock+catalog.TutorialRewardCount)};
+    }
+
     public static LocalAradAccountState ConfirmTutorial(LocalAradAccountState state)
         =>state.TutorialCompleted?state:state with {TutorialCompleted=true};
 

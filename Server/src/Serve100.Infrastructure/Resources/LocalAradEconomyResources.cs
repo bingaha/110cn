@@ -51,7 +51,15 @@ public static class LocalAradEconomyResources
             ?new LocalAradLevelReward(row[0],[..row.Skip(1)]):throw new InvalidDataException("Incomplete Arad level reward")).ToImmutableArray();
         if(rewards.IsEmpty||!rewards.Select(r=>r.Level).SequenceEqual(rewards.Select(r=>r.Level).Distinct().Order()))throw new InvalidDataException("Invalid Arad reward thresholds");
         string capsules=CommerceResourceTexts.Block(source,"grow capsule");
+        var tutorialReward=LocalGameplayResourceText.Integers(CommerceResourceTexts.Block(
+            CommerceResourceTexts.Block(source,"tutorial"),"reward item"));
+        if(tutorialReward.Length!=0&&(tutorialReward.Length!=2||tutorialReward[0]<=0||tutorialReward[1]<=0))
+            throw new InvalidDataException("Invalid Arad tutorial reward");
         return new(tables,weights,duplicates,[..normal.OrderBy(m=>m.Resource)],[..special.OrderBy(m=>m.Resource)],ordered,
-            One(mercenary,"weekly gold pick count"),One(capsules,"max stackable"),One(capsules,"exp"),rewards);
+            One(mercenary,"weekly gold pick count"),One(capsules,"max stackable"),One(capsules,"exp"),rewards)
+        {
+            TutorialRewardItem=tutorialReward.Length==2?checked((uint)tutorialReward[0]):0,
+            TutorialRewardCount=tutorialReward.Length==2?checked((uint)tutorialReward[1]):0
+        };
     }
 }

@@ -22,7 +22,8 @@ public static class LocalAradCombat
         {
             case 1800:
                 if(request.Value!=0&&request.Value!=LocalAdventureRules.CandidateGroup)throw new LocalAradRefusal(195);
-                return new(adventure with {Arad=LocalAradEconomyRules.ConfirmTutorial(state)});
+                return new(adventure with {Arad=LocalAradEconomyRules.ConfirmTutorial(
+                    LocalAradEconomyRules.ApplyTutorialReward(state,economy))});
             case 1876:
                 if(request.Value!=0&&(state.Battle is not {} observed||observed.Owner!=selected||observed.Dungeon!=request.Value))
                     throw new LocalAradRefusal(19);
